@@ -1,3 +1,17 @@
+<div class="login-page">
+  <aside class="brand-panel" aria-label="MedIT por NubSmart">
+    <img class="medit-logo" src="assets/images/login-medit.png" alt="MedIT">
+    <h2>Una clínica.<br>Un solo sistema</h2>
+    <svg class="network" viewBox="0 0 750 850" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+      <defs><radialGradient id="network-glow"><stop stop-color="#00d9bb" stop-opacity=".65"/><stop offset="1" stop-color="#00b7c9" stop-opacity="0"/></radialGradient><filter id="node-glow"><feGaussianBlur stdDeviation="5"/></filter></defs>
+      <ellipse cx="30" cy="590" rx="370" ry="370" fill="url(#network-glow)"/>
+      <g fill="none" stroke="#00b8d5" stroke-opacity=".35" stroke-width="2"><path d="M29 160 135 285 4 375 88 555 138 480 232 695 366 645 498 747 649 685 750 815M29 160 4 375 138 480 366 645 293 840 232 695 88 555 4 375M88 555 366 645 498 747 293 840M135 285 138 480 232 695M4 375 232 695 498 747 750 815"/></g>
+      <g fill="#00e2ec"><circle cx="29" cy="160" r="7"/><circle cx="135" cy="285" r="7"/><circle cx="4" cy="375" r="8"/><circle cx="88" cy="555" r="8"/><circle cx="138" cy="480" r="7"/><circle cx="232" cy="695" r="7"/><circle cx="366" cy="645" r="7"/><circle cx="498" cy="747" r="7"/><circle cx="293" cy="840" r="7"/></g>
+      <g fill="#00daf5" filter="url(#node-glow)"><circle cx="135" cy="285" r="11"/><circle cx="88" cy="555" r="12"/><circle cx="366" cy="645" r="10"/><circle cx="293" cy="840" r="10"/></g>
+    </svg>
+    <div class="brand-footer"><div><span>by</span><img src="assets/images/login-nubsmart.png" alt="NubSmart"></div><p>Tecnología que transforma tu empresa</p></div>
+  </aside>
+  <section class="form-panel" aria-label="Inicio de sesión">
 <form 
   class="login-form"
   autocomplete="off"
@@ -5,14 +19,16 @@
   (ngSubmit)="submit()"
 >
 
-    <span class="form-title">Login</span>
+    <h1 class="form-title">Bienvenido a Med<span>IT</span></h1>
 
     <div class="wrap-input" [class.invalid]="loginForm.get('email')?.touched && loginForm.get('email')?.invalid">
-        <span class="label-input">Correo</span>
+        <label class="label-input" for="login-email">Correo electrónico</label>
+        <span class="field-icon mail" aria-hidden="true"></span>
         <input class="input"
                 type="email"
+                id="login-email"
                 formControlName="email"
-                placeholder="Correo electrónico">
+                placeholder="tu&#64;correo.com">
         <span class="focus-input"></span>
         <small class="error-text" *ngIf="loginForm.get('email')?.touched && loginForm.get('email')?.errors?.['required']">
           Este campo es obligatorio.
@@ -23,11 +39,13 @@
     </div>
 
     <div class="wrap-input" [class.invalid]="loginForm.get('password')?.touched && loginForm.get('password')?.invalid">
-        <span class="label-input">Contraseña</span>
+        <label class="label-input" for="login-password">Contraseña</label>
+        <span class="field-icon lock" aria-hidden="true"></span>
         <input class="input"
                 type="password"
+                id="login-password"
                 formControlName="password"
-                placeholder="Ingresa tu contraseña">
+                placeholder="Tu contraseña">
         <span class="focus-input"></span>
         <small class="error-text" *ngIf="loginForm.get('password')?.touched && loginForm.get('password')?.errors?.['required']">
           Este campo es obligatorio.
@@ -37,12 +55,18 @@
         </small>
     </div>
 
+    <div class="password-help">
+      <a routerLink="/auth/forgot-password">¿Olvidaste tu contraseña?</a>
+    </div>
+
     <div class="wrap-input" [class.invalid]="loginForm.get('codigoEmpresa')?.touched && loginForm.get('codigoEmpresa')?.invalid">
-        <span class="label-input">Código de empresa</span>
+        <label class="label-input" for="login-codigoEmpresa">Código de empresa</label>
+        <span class="field-icon building" aria-hidden="true"></span>
         <input class="input"
                type="text"
-               formControlName="codigoEmpresa"
-               placeholder="Ej. HNCAMI"
+               id="login-codigoEmpresa"
+                formControlName="codigoEmpresa"
+               placeholder="Código de empresa"
                style="text-transform: uppercase;">
         <span class="focus-input"></span>
         <small class="error-text" *ngIf="loginForm.get('codigoEmpresa')?.touched && loginForm.get('codigoEmpresa')?.errors?.['required']">
@@ -56,11 +80,9 @@
         </small>
     </div>
 
-    <div class="password-help">
-      <a routerLink="/auth/forgot-password">¿Olvidaste tu contraseña?</a>
-    </div>
 
-    <div style="text-align: center; padding-top: .5rem; padding-bottom: 2rem;"></div>
+
+    <p class="company-help">Solicita el código a tu administrador.</p>
 
     <div class="container-btn">
         <div class="wrapper-btn">
@@ -68,19 +90,22 @@
             <button class="form-btn"
                     [disabled]="loginForm.invalid"
                     type="submit">
-                Login
+                Iniciar sesión <span aria-hidden="true">&#10230;</span>
             </button>
         </div>
     </div>
 
     <div class="container-nav">
         <span   class="txt1" 
-                style="padding-bottom: 1rem;">
+                >
             ¿No tienes cuenta?
         </span>
 
         <a routerLink="/auth/register" class="txt2">
-            Crear una aquí
+            Crear cuenta
         </a>
     </div>
 </form>
+
+  </section>
+</div>
