@@ -12,3 +12,15 @@ export function ageInYears(value: string | null | undefined, today = new Date())
   if (today.getMonth() < month - 1 || (today.getMonth() === month - 1 && today.getDate() < day)) age--
   return age < 0 ? null : age
 }
+
+/** Patient-facing age: completed months for infants, completed years otherwise. */
+export function patientAgeLabel(value: string | null | undefined, today = new Date()): string | null {
+  const years = ageInYears(value, today)
+  if (years === null) return null
+  if (years >= 1) return `${years} ${years === 1 ? 'a\u00f1o' : 'a\u00f1os'}`
+
+  const [year, month, day] = value!.slice(0, 10).split('-').map(Number)
+  let months = (today.getFullYear() - year) * 12 + today.getMonth() - (month - 1)
+  if (today.getDate() < day) months--
+  return months === 0 ? 'Menos de 1 mes' : `${months} ${months === 1 ? 'mes' : 'meses'}`
+}

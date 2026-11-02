@@ -1,7 +1,7 @@
 import { formatApiError } from '../../../shared/utils/api-error';
 import { FormDraftService } from '../../../shared/services/form-draft.service';
 import { FormDraft } from '../../../shared/services/form-draft';
-import { ageInYears } from '../../../shared/utils/age-in-years';
+import { patientAgeLabel } from '../../../shared/utils/age-in-years';
 import { AbstractControl, FormBuilder, ValidatorFn, Validators } from '@angular/forms';
 import { Component, DestroyRef, inject, OnInit } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -60,7 +60,7 @@ export class PatientFormPageComponent implements OnInit {
     })
   })
 
-  public get patientAge(): number | null { return ageInYears(this.patientForm.controls.birthdate.value) }
+  public get patientAge(): string | null { return patientAgeLabel(this.patientForm.controls.birthdate.value) }
   public get identificationMaxLength(): number {
     return this.patientForm.controls.identificationType.value === 'identidad' ? 13
       : this.patientForm.controls.identificationType.value === 'carne_residencia' ? 19 : 50

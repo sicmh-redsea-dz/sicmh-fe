@@ -16,7 +16,7 @@
     <div class="dash-table-container">
       <table>
         <thead>
-          <tr><th>Hora</th><th>Título</th><th>Doctor</th><th>Paciente</th><th>Estado</th></tr>
+          <tr><th>Fecha y hora de la cita</th><th>Título</th><th>Doctor</th><th>Paciente</th><th>Estado</th></tr>
         </thead>
         <tbody>
           <tr *ngFor="let c of filteredCitas; trackBy: trackByCitaId" (click)="onCitaRowClick(c)" style="cursor:pointer">

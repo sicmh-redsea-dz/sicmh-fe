@@ -7,6 +7,7 @@ import interactionPlugin from '@fullcalendar/interaction'
 import Swal from 'sweetalert2'
 
 import { SchedulingService } from '../../services/scheduling-service/scheduling.service'
+import { toAppointmentLocalInput, toAppointmentInstant } from '../../services/scheduling-service/appointment-datetime'
 import { Cita, CitaTipo, CitaEstado, Doctor, TIPO_COLORS, TIPO_LABELS, ESTADO_LABELS, SOURCE_LABELS } from '../../interface/cita.interface'
 import { AuthService } from '../../../auth/services/auth.service'
 import { formatApiError } from '../../../shared/utils/api-error'
@@ -86,6 +87,7 @@ export class AppointmentsPageComponent implements AfterViewInit {
     plugins:        [dayGridPlugin, interactionPlugin],
     initialView:    'dayGridMonth',
     locale:         'es',
+    timeZone:       'local',
     contentHeight:  'auto',
     fixedWeekCount: false,
     headerToolbar:  { left: 'prev', center: 'title', right: 'next' },
@@ -235,10 +237,10 @@ export class AppointmentsPageComponent implements AfterViewInit {
   }
 
   private toLocal(dt: string): string {
-    return dt ? dt.replace(' ', 'T').slice(0, 16) : ''
+    return toAppointmentLocalInput(dt)
   }
 
   private fromLocal(dt: string): string {
-    return dt ? dt.replace('T', ' ') + ':00' : ''
+    return toAppointmentInstant(dt)
   }
 }

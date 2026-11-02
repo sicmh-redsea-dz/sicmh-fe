@@ -4,6 +4,7 @@ import { Observable, map } from 'rxjs'
 import { EventInput } from '@fullcalendar/core'
 import { environment } from '../../../../environments/environment'
 import { Cita, Doctor, TIPO_COLORS } from '../../interface/cita.interface'
+import { appointmentDayRange } from './appointment-datetime'
 
 @Injectable({ providedIn: 'root' })
 export class SchedulingService {
@@ -39,11 +40,9 @@ export class SchedulingService {
   }
 
   getCitasForDate(date: string): Observable<Cita[]> {
-    const next = new Date(date + 'T00:00:00')
-    next.setDate(next.getDate() + 1)
-    const end = next.toISOString().slice(0, 10)
+    const { start, end } = appointmentDayRange(date)
     return this.http
-      .get<{ data: Cita[] }>(`${this.base}/events`, { params: { start: date, end } })
+      .get<{ data: Cita[] }>(`${this.base}/events`, { params: { start, end } })
       .pipe(map(({ data }) => data))
   }
 
