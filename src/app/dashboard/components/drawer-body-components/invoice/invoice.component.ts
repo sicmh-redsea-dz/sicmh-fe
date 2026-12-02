@@ -68,6 +68,10 @@ export class InvoiceComponent implements OnInit {
   public chargeSnapshot: BillingInvoiceSnapshot | null = null
   public selectedServiceId = ''
   public serviceSaving = false
+  public invoiceSaving = false
+  public manualDescription = ''
+  public manualPrice: number | null = null
+  private draftServiceIds = new Map<string, string>()
   public serviceRemoving: Set<string> = new Set()
 
   public patientQuery = ''
@@ -229,15 +233,22 @@ export class InvoiceComponent implements OnInit {
   }
 
   public onAddService() {
-    if (this.isReadOnly || !this.isDrawerSetToUpd() || this.serviceSaving) return
+    if (this.isReadOnly || this.serviceSaving || this.invoiceSaving) return
 
     const service = this.options.services.find((item) => String(item.id) === this.selectedServiceId) as ServiceOption | undefined
     const patientId = String(this.invoiceForm.get('patient')?.value || '').trim()
-    if (!service || !patientId) return
+    if (!service) return
 
     const description = this.getServiceName(service)
     const unitPrice = this.getServicePrice(service)
     if (!description) return
+
+    if (!this.isDrawerSetToUpd()) {
+      this.addDraftCharge(description, unitPrice, this.selectedServiceId)
+      this.selectedServiceId = ''
+      return
+    }
+    if (!patientId) return
 
     this.serviceSaving = true
     this.billingService.createManualCharge({
@@ -278,7 +289,13 @@ export class InvoiceComponent implements OnInit {
   }
 
   public onRemoveService(chargeId: string) {
-    if (this.isReadOnly || this.serviceRemoving.has(chargeId)) return
+    if (this.isReadOnly || this.invoiceSaving || this.serviceRemoving.has(chargeId)) return
+    if (!this.isDrawerSetToUpd()) {
+      this.draftServiceIds.delete(chargeId)
+      this.chargeItems = this.chargeItems.filter(item => item.id !== chargeId)
+      this.refreshCharges()
+      return
+    }
     this.serviceRemoving.add(chargeId)
     this.billingService.deleteManualCharge(chargeId)
       .pipe(finalize(() => this.serviceRemoving.delete(chargeId)))
@@ -302,6 +319,47 @@ export class InvoiceComponent implements OnInit {
 
   public getServiceName(service: ServiceOption) {
     return service.serviceName ?? (service as any).name ?? ''
+  }
+
+  private addDraftCharge(description: string, unitPrice: number, serviceId?: string) {
+    const id = crypto.randomUUID()
+    this.chargeItems.push({ id, patientId: '', patientName: '', category: 'servicio', description,
+      quantity: 1, unitPrice, total: unitPrice, occurredAt: '', status: 'Pendiente', source: 'manual' })
+    if (serviceId) this.draftServiceIds.set(id, serviceId)
+    this.refreshCharges()
+  }
+
+  private refreshCharges() {
+    this.selectedServices = this.chargeItems.map(item => ({ id: item.id, description: item.description,
+      desc: this.buildChargeMeta(item), price: item.total }))
+    this.loadMutableData()
+  }
+
+  public onAddManualCharge() {
+    const description = this.manualDescription.trim()
+    const price = Number(this.manualPrice)
+    if (this.isReadOnly || this.invoiceSaving || this.serviceSaving || !description
+        || this.manualPrice === null || !Number.isFinite(price) || price < 0) return
+    if (!this.isDrawerSetToUpd()) {
+      this.addDraftCharge(description, price)
+      this.manualDescription = ''
+      this.manualPrice = null
+      return
+    }
+    const patientId = String(this.invoiceForm.get('patient')?.value || '')
+    if (!patientId) return
+    this.serviceSaving = true
+    this.billingService.createManualCharge({ patientId, invoiceNumber: this.invoiceIdToUpd(),
+      station: this.getChargeStation(), category: 'servicio', description, quantity: 1, unitPrice: price,
+      occurredAt: this.invoiceForm.get('date')?.value || new Date().toISOString(), status: 'Pendiente' })
+      .pipe(finalize(() => { this.serviceSaving = false }))
+      .subscribe({ next: charge => {
+        this.manualDescription = ''
+        this.manualPrice = null
+        this.chargeItems = [...this.chargeItems, charge]
+        this.refreshCharges()
+        this.drawerParams.updateInvoiceMonto(this.invoiceIdToUpd(), this.totalAmount)
+      }, error: message => { Swal.fire('Error', message, 'error') } })
   }
 
   public getServiceDescription(service: ServiceOption) {
@@ -541,6 +599,9 @@ export class InvoiceComponent implements OnInit {
     this.doctorResults = []
     this.selectedServices = []
     this.chargeItems = []
+    this.draftServiceIds.clear()
+    this.manualDescription = ''
+    this.manualPrice = null
     this.chargeSnapshot = null
     this.invoiceStatus = 'Pendiente'
     this.setReadOnly(false)
@@ -563,7 +624,7 @@ export class InvoiceComponent implements OnInit {
   }
 
   public onHandleSubmit() {
-    if (this.isReadOnly) return
+    if (this.isReadOnly || this.invoiceSaving || this.serviceSaving || this.serviceRemoving.size) return
     if (this.invoiceForm.invalid) {
       this.invoiceForm.markAllAsTouched()
       return
@@ -575,24 +636,30 @@ export class InvoiceComponent implements OnInit {
   }
 
   private saveNewInvoice() {
+    if (!this.chargeItems.length) {
+      Swal.fire('Agrega un cargo', 'Selecciona un servicio o agrega un cargo manual antes de guardar.', 'warning')
+      return
+    }
     const raw = this.invoiceForm.getRawValue()
     const elderlyPercent = raw.elderlyDiscount ? Number(raw.elderlyDiscountPercent || 0) : 0
     const payload = {
       ...raw,
       elderlyDiscount: elderlyPercent,
-      amount: this.invoiceForm.get('amount')?.value
+      amount: this.invoiceForm.get('amount')?.value,
+      lineItems: this.chargeItems.map(item => ({ serviceId: this.draftServiceIds.get(item.id),
+        description: item.description, quantity: item.quantity, unitPrice: item.unitPrice }))
     }
     delete (payload as any).elderlyDiscountPercent
 
+    this.invoiceSaving = true
     this.invoiceService.createInvoice(payload)
+      .pipe(finalize(() => { this.invoiceSaving = false }))
       .subscribe({
         next: (invoice) => {
           if (invoice) {
-            Swal.fire('Success', 'New invoice added!', 'success')
-              .then(() => {
-                this.drawerParams.triggerInvoiceRefresh()
-                this.onHandleCancel()
-              })
+            this.drawerParams.triggerInvoiceRefresh()
+            this.onHandleCancel()
+            Swal.fire('Factura guardada', 'La factura y sus cargos se guardaron correctamente.', 'success')
           }
         },
         error: (message) => {

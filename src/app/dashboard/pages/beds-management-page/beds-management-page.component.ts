@@ -134,6 +134,8 @@ export class BedsManagementPageComponent implements OnInit {
           this.isPatLoading = false
           return
         }
+        this.showPatDropdown = this.patientFocused
+        this.searchPatResults = []
         this.isPatLoading = true
       }),
       switchMap((term: string) => {
@@ -339,8 +341,18 @@ export class BedsManagementPageComponent implements OnInit {
     setTimeout(() => this.showDocDropdown = false, 200)
   }
 
+  private patientFocused = false
+
+  public handlePatFocus() {
+    this.patientFocused = true
+    this.showPatDropdown = (this.patientSearchControl.value ?? '').trim().length >= 2
+  }
+
   public handlePatBlur() {
-    setTimeout(() => this.showPatDropdown = false, 200)
+    this.patientFocused = false
+    setTimeout(() => {
+      if (!this.patientFocused) this.showPatDropdown = false
+    }, 200)
   }
 
   public goBack() {

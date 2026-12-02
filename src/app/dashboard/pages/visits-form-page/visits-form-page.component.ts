@@ -1,3 +1,6 @@
+import { upgradeSpecialty } from '../../helpers/specialty-template-revisions'
+import { specialtyPresentation, SpecialtyInputType } from '../../helpers/specialty-field-presentation'
+import { GYNECOLOGY, PREGNANCY, LMP, DUE_DATE, estimatedDueDate } from '../../helpers/pregnancy'
 import { FormDraftService } from '../../../shared/services/form-draft.service';
 import { FormDraft } from '../../../shared/services/form-draft';
 import { ageInYears } from '../../../shared/utils/age-in-years';
@@ -31,7 +34,7 @@ const CONSULTA_SUBINVENTORY_ID = '1'
 @Component({
   selector: 'app-visits-form-page',
   templateUrl: './visits-form-page.component.html',
-  styleUrls: ['./visits-form-page.component.css', '../../styles/clinical-form-theme.css']
+  styleUrls: ['./visits-form-page.component.css', './specialty-fields.css', '../../styles/clinical-form-theme.css']
 })
 export class VisitsFormPageComponent implements OnInit {
   @ViewChild(ClinicalProfileComponent) clinicalProfile?: ClinicalProfileComponent
@@ -113,8 +116,9 @@ export class VisitsFormPageComponent implements OnInit {
   }
 
   public selectSpecialty(code: string): void {
-    const specialty = (this.savedSpecialty?.code === code ? this.savedSpecialty : null)
+    let specialty = (this.savedSpecialty?.code === code ? this.savedSpecialty : null)
       ?? this.specialties.find((item) => item.code === code) ?? null
+    if (specialty) specialty = upgradeSpecialty(specialty)
     this.selectedSpecialty = specialty
     const controls: Record<string, FormControl> = {}
     specialty?.sections.forEach((section) => section.fields.forEach((field) => {
@@ -124,6 +128,36 @@ export class VisitsFormPageComponent implements OnInit {
       }
     }))
     this.specialtyFields = this.fb.group(controls)
+    if (specialty?.code === GYNECOLOGY) {
+      const group = this.specialtyFields
+      group.get(LMP)?.valueChanges.subscribe(() => {
+        if (group.get(PREGNANCY)?.value === 'true') {
+          group.get(DUE_DATE)?.setValue(estimatedDueDate(group.get(LMP)?.value ?? '') ?? '', { emitEvent: false })
+        }
+      })
+    }
+  }
+
+  public get pregnancyApplicable(): boolean {
+    return this.specialtyFields.get(PREGNANCY)?.value === 'true'
+  }
+
+  public togglePregnancy(event: Event): void {
+    const checked = (event.target as HTMLInputElement).checked
+    this.specialtyFields.get(PREGNANCY)?.setValue(checked ? 'true' : 'false')
+    this.specialtyFields.get(DUE_DATE)?.setValue(checked
+      ? estimatedDueDate(this.specialtyFields.get(LMP)?.value ?? '') ?? '' : '')
+  }
+
+  public specialtyPresentation = specialtyPresentation
+
+  public specialtyFieldType(code: string): SpecialtyInputType {
+    const presentation = specialtyPresentation(code)
+    const value = this.specialtyFields.get(code)?.value
+    // Historical free-text answers must remain visible and editable without coercion.
+    if (value && presentation.type === 'number' && !Number.isFinite(Number(value))) return 'text'
+    if (value && presentation.type === 'date' && !/^\d{4}-\d{2}-\d{2}$/.test(String(value))) return 'text'
+    return presentation.type
   }
 
   public retrySpecialties(): void {
@@ -137,7 +171,8 @@ export class VisitsFormPageComponent implements OnInit {
     const values: Record<string, string | null> = {}
     Object.entries(current).forEach(([code, value]) => {
       const previous = sameSpecialty ? this.savedSpecialty?.values[code] ?? '' : ''
-      if (value !== previous) values[code] = value || null
+      const serialized = value === null || value === undefined ? '' : String(value)
+      if (serialized !== previous) values[code] = serialized === '' ? null : serialized
     })
     if (sameSpecialty && !Object.keys(values).length) return undefined
     return { code: this.selectedSpecialty.code, values }
@@ -259,6 +294,8 @@ export class VisitsFormPageComponent implements OnInit {
           this.isPatLoading = false
           return
         }
+        this.showPatDropdown = this.patientFocused
+        this.searchPatResults = []
         this.isPatLoading = true
       }),
       switchMap(( term: string ) => {
@@ -374,8 +411,18 @@ export class VisitsFormPageComponent implements OnInit {
     }, 200)
   }
 
+  private patientFocused = false
+
+  public handlePatFocus() {
+    this.patientFocused = true
+    this.showPatDropdown = (this.patientSearchControl.value ?? '').trim().length >= 2
+  }
+
   public handlePatBlur() {
-    setTimeout(() => this.showPatDropdown = false, 200)
+    this.patientFocused = false
+    setTimeout(() => {
+      if (!this.patientFocused) this.showPatDropdown = false
+    }, 200)
   }
 
   get stockItemsArray(): FormArray {

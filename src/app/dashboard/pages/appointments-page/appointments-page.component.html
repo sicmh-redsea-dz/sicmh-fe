@@ -45,7 +45,7 @@
         <span class="dot" style="background:#F59E0B"></span>Seguimiento
         <span class="dot" style="background:#6B7280"></span>Otro
       </span>
-      <button *ngIf="canEdit" class="btn-new-cita" (click)="openCreateModal()">
+      <button *ngIf="canCreate" class="btn-new-cita" (click)="openCreateModal()">
         <i class="fa-solid fa-plus"></i> Nueva cita
       </button>
     </div>
@@ -60,7 +60,7 @@
   <div class="modal-card" (click)="$event.stopPropagation()">
 
     <div class="modal-header">
-      <h3>{{ editingCita ? 'Editar cita' : 'Nueva cita' }}</h3>
+      <h3>{{ editingCita ? (canUpdate ? 'Editar cita' : 'Detalle de cita') : 'Nueva cita' }}</h3>
       <button class="modal-close" (click)="closeModal()">×</button>
     </div>
 
@@ -160,11 +160,11 @@
       </div>
 
       <div class="modal-actions">
-        <button type="button" class="btn-danger" *ngIf="editingCita" (click)="deleteCita()">
+        <button type="button" class="btn-danger" *ngIf="editingCita && canDelete" (click)="deleteCita()">
           <i class="fa-solid fa-trash"></i> Eliminar
         </button>
         <button type="button" class="btn-secondary" (click)="closeModal()">Cancelar</button>
-        <button type="submit" class="btn-primary" [disabled]="isSaving">
+        <button type="submit" class="btn-primary" *ngIf="editingCita ? canUpdate : canCreate" [disabled]="isSaving">
           {{ isSaving ? 'Guardando…' : (editingCita ? 'Guardar cambios' : 'Crear cita') }}
         </button>
       </div>

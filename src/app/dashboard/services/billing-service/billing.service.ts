@@ -9,6 +9,7 @@ export interface BillingReportFilters {
   from?: string
   to?: string
   patientIds?: string[]
+  doctorId?: string
   station?: string
   status?: string
 }
@@ -52,6 +53,11 @@ export interface MovementPayload {
 export class BillingService {
   private readonly baseUrl: string = environment.baseUrl
   private http = inject(HttpClient)
+  public getReportDoctors(): Observable<Array<{ id: string; name: string }>> {
+    return this.http.get<any>(`${this.baseUrl}/app/billing/report/doctors`).pipe(
+      map(({ data }) => data), catchError(err => throwError(() => formatApiError(err))))
+  }
+
   public getReport(filters: BillingReportFilters): Observable<BillingReport> {
     const url = `${this.baseUrl}/app/billing/report`
     let params = new HttpParams()
@@ -60,6 +66,7 @@ export class BillingService {
     if (filters.to) params = params.set('to', filters.to)
     if (filters.station) params = params.set('station', filters.station)
     if (filters.status) params = params.set('status', filters.status)
+    if (filters.doctorId) params = params.set('doctorId', filters.doctorId)
     if (filters.patientIds && filters.patientIds.length > 0) {
       params = params.set('patients', filters.patientIds.join(','))
     }
@@ -78,6 +85,7 @@ export class BillingService {
     if (filters.to) params = params.set('to', filters.to)
     if (filters.station) params = params.set('station', filters.station)
     if (filters.status) params = params.set('status', filters.status)
+    if (filters.doctorId) params = params.set('doctorId', filters.doctorId)
     if (filters.patientIds && filters.patientIds.length > 0) {
       params = params.set('patients', filters.patientIds.join(','))
     }

@@ -90,6 +90,13 @@
 
     <div class="filters-grid">
       <div class="form-group">
+        <label for="billing-report-doctor">Doctor</label>
+        <select id="billing-report-doctor" [(ngModel)]="reportFilters.doctorId" (ngModelChange)="loadReport()">
+          <option value="">Todos los doctores</option>
+          <option *ngFor="let doctor of reportDoctors; trackBy: trackById" [value]="doctor.id">{{ doctor.name }}</option>
+        </select>
+      </div>
+      <div class="form-group">
         <label>Desde</label>
         <input type="date" [(ngModel)]="reportFilters.from">
       </div>
@@ -115,7 +122,7 @@
 
     <div class="panel-footer">
       <button *appHasPermission="'invoice.read'" class="secondary-btn" type="button" (click)="downloadReportPdf()">Descargar PDF</button>
-      <button *appHasPermission="'invoice.read'" class="ghost-btn" type="button" (click)="exportLedgerCsv()">Exportar CSV</button>
+      <button *appHasPermission="'invoice.read'" class="ghost-btn" type="button" (click)="exportLedgerExcel()" [disabled]="downloadingExcelReport || reportLoading || !reportLedger.length">{{ downloadingExcelReport ? 'Generando Excel...' : 'Descargar Excel' }}</button>
     </div>
   </div>
 

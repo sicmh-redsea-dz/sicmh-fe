@@ -92,7 +92,7 @@
                        placeholder="Buscar paciente..."
                        [class.input-invalid]="assignmentForm.get('patient')?.touched && assignmentForm.get('patient')?.hasError('required')"
                        [formControl]="patientSearchControl"
-                       (focus)="showPatDropdown = true"
+                       (focus)="handlePatFocus()"
                        (blur)="handlePatBlur()" />
                 <div *ngIf="isPatLoading" class="loader"></div>
               </div>

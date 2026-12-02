@@ -33,6 +33,8 @@
 .form-btn span { font-size: 30px; line-height: 1; }
 .form-btn:hover:enabled { background: #008c97; }
 .form-btn:disabled { opacity: .65; cursor: not-allowed; }
+.login-spinner { width: 22px; height: 22px; border: 3px solid #ffffff66; border-top-color: white; border-radius: 50%; animation: login-spin .8s linear infinite; }
+@keyframes login-spin { to { transform: rotate(360deg); } }
 .form-btn:focus-visible, a:focus-visible { outline: 3px solid #00a5af !important; outline-offset: 4px; }
 .container-nav { display: flex; justify-content: center; align-items: center; gap: 8px; margin-top: 30px; white-space: nowrap; }
 .container-nav::before, .container-nav::after { content: ''; height: 1px; flex: 1; background: #d3deec; }
@@ -64,3 +66,5 @@
   .form-btn { min-height: 50px; font-size: 18px; }
   .container-nav { margin-top: 22px; }
 }
+
+.password-field > .field-icon { top: 50%; transform: translateY(-50%); z-index: 1; pointer-events: none; }

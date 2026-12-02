@@ -123,7 +123,27 @@ export class AuthService {
 
   resumeUrl(): string {
     sessionStorage.removeItem('sessionReturn')
-    return '/dashboard/main'
+    return this.firstAccessibleUrl()
+  }
+
+  firstAccessibleUrl(): string {
+    const pages: [string, Permission][] = [
+      ['main', 'dashboard.view'],
+      ['appointments', 'schedule.read'],
+      ['patients', 'patients.read'],
+      ['visits', 'visits.outpatient.read'],
+      ['emergency', 'visits.emergency.read'],
+      ['o-room', 'visits.operating_room.read'],
+      ['hospitalization', 'visits.hospitalization.read'],
+      ['income/billings', 'invoice.read'],
+      ['inventory/products', 'inventory.read'],
+      ['settings/my-profile', 'settings.profile.read'],
+      ['settings/staff', 'settings.staff.read'],
+      ['settings/permissions', 'settings.permissions.read'],
+      ['settings/empresa', 'settings.company.read'],
+    ]
+    const page = pages.find(([, permission]) => this.hasPermission(permission))
+    return `/dashboard/${page?.[0] ?? 'no-access'}`
   }
 
   renewSession(): Observable<boolean> {

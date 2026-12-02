@@ -1,3 +1,4 @@
+import { ClinicalProfileComponent, ClinicalProfileReview } from '../../../components/clinical-profile/clinical-profile.component'
 import { clinicalDateTimeInput, clinicalDatesForApi } from '../../../helpers/visits-form/clinical-dates';
 import { FormDraftService } from '../../../../shared/services/form-draft.service';
 import { FormDraft } from '../../../../shared/services/form-draft';
@@ -39,6 +40,14 @@ type FormVisitWithStock = FormVisit & {
   styleUrls: ['./visits-form-page-v2.component.css', '../../../styles/clinical-form-theme.css']
 })
 export class VisitsFormPageV2Component implements OnInit {
+  @ViewChild(ClinicalProfileComponent) clinicalProfile?: ClinicalProfileComponent
+  public recoveredProfile: any = null
+  public profileReview: ClinicalProfileReview | null = null
+  public profileSaveBlocked = false
+  public onProfileReview(value: ClinicalProfileReview | null) {
+    this.profileReview = value
+    this.draft?.changed()
+  }
   public trackById = trackById
   @ViewChild('attachmentList') attachmentList?: AttachmentListComponent
   @ViewChild('consentManager') consentManager?: ConsentManagerComponent
@@ -54,13 +63,14 @@ export class VisitsFormPageV2Component implements OnInit {
       changes: this.visitForm.valueChanges,
       snapshot: () => ({ form: this.visitForm.getRawValue(), selectedPatient: this.selectedPatient,
         selectedDoctor: this.selectedDoctor, doctorSearch: this.doctorSearchControl.value,
-        patientSearch: this.patientSearchControl.value, selectedStockItems: this.selectedStockItems, bedSearch: this.bedSearchControl.value }),
+        patientSearch: this.patientSearchControl.value, selectedStockItems: this.selectedStockItems, bedSearch: this.bedSearchControl.value, clinicalProfile: this.clinicalProfile?.draftState ?? this.recoveredProfile }),
       restore: data => {
         if (!data?.form) return
         this.visitForm.patchValue(data.form, { emitEvent: false })
         this.selectedPatient = data.selectedPatient ?? null; this.selectedDoctor = data.selectedDoctor ?? null
         this.doctorSearchControl.setValue(data.doctorSearch || '', { emitEvent: false })
         this.patientSearchControl.setValue(data.patientSearch || '', { emitEvent: false })
+        this.recoveredProfile = data.clinicalProfile ?? null
         this.selectedStockItems = data.selectedStockItems ?? []
         this.loadDataOfStockArray()
         this.bedSearchControl.setValue(data.bedSearch || '', { emitEvent: false }); this.syncBedFromForm()
@@ -241,6 +251,9 @@ export class VisitsFormPageV2Component implements OnInit {
     this.patientSearchControl.valueChanges.pipe(
       tap(() => {
         this.selectedPatient = null
+        this.profileReview = null
+        this.profileSaveBlocked = false
+        this.recoveredProfile = null
         this.visitForm.get('patient')?.setValue('')
       }),
       debounceTime( 250 ),
@@ -255,6 +268,8 @@ export class VisitsFormPageV2Component implements OnInit {
           this.isPatLoading = false
           return
         }
+        this.showPatDropdown = this.patientFocused
+        this.searchPatResults = []
         this.isPatLoading = true
       }),
       switchMap(( term: string ) => {
@@ -482,6 +497,9 @@ export class VisitsFormPageV2Component implements OnInit {
   }
 
   public selectPatient( patient: ShortPatient ) {
+    this.profileReview = null
+    this.profileSaveBlocked = false
+    this.recoveredProfile = null
     this.selectedPatient = patient
     this.patientSearchControl.setValue( patient.name, { emitEvent: false })
     this.visitForm.get('patient')?.setValue( patient.id )
@@ -501,8 +519,18 @@ export class VisitsFormPageV2Component implements OnInit {
     }, 200)
   }
 
+  private patientFocused = false
+
+  public handlePatFocus() {
+    this.patientFocused = true
+    this.showPatDropdown = (this.patientSearchControl.value ?? '').trim().length >= 2
+  }
+
   public handlePatBlur() {
-    setTimeout(() => this.showPatDropdown = false, 200)
+    this.patientFocused = false
+    setTimeout(() => {
+      if (!this.patientFocused) this.showPatDropdown = false
+    }, 200)
   }
 
   get stockItemsArray(): FormArray {
@@ -515,12 +543,14 @@ export class VisitsFormPageV2Component implements OnInit {
 
   public onHandleSubmit() {
     if (this.isSaving) return
+    if (this.caller === 'nv' && this.profileSaveBlocked) return
     if (this.visitForm.invalid) {
       this.visitForm.markAllAsTouched()
       return
     }
     this.saveCheckpoint = this.draft?.checkpoint()
     const visit = this.visitForm.value as FormVisitWithStock
+    if (this.caller === 'nv' && this.profileReview) visit.clinicalProfileReview = this.profileReview
     if (visit.expediente) visit.expediente = {
       ...visit.expediente, module: clinicalDatesForApi(visit.expediente.module),
     }

@@ -1,3 +1,4 @@
+import { normalizeRoleName } from '../../../../auth/permissions/permissions'
 import { Component, OnInit, inject } from '@angular/core'
 import { FormBuilder, Validators } from '@angular/forms'
 import Swal from 'sweetalert2'
@@ -22,6 +23,10 @@ export class MyProfileComponent implements OnInit {
   private settingsService = inject(SettingsService)
   private themeService = inject(ThemeService)
   private attachmentsService = inject(AttachmentsService)
+  public get isDoctor(): boolean {
+    return (this.authService.currentUser()?.roles ?? []).some(role => normalizeRoleName(role) === 'doctor')
+  }
+
   public canUpdateProfile = this.authService.hasPermission('settings.profile.update')
 
   public profileForm = this.fb.group({
@@ -52,7 +57,7 @@ export class MyProfileComponent implements OnInit {
     if (current) {
       this.rolesLabel = current.roles?.[0] ?? ''
       this.userId = current._id
-      this.refreshAssetUrls()
+      this.isDoctor && this.refreshAssetUrls()
     }
     this.loadProfile()
   }
@@ -115,7 +120,7 @@ export class MyProfileComponent implements OnInit {
   }
 
   async onPrescriptionAssetSelected(event: Event, type: 'signature' | 'stamp'): Promise<void> {
-    if (!this.canUpdateProfile) return
+    if (!this.isDoctor || !this.canUpdateProfile) return
     const input = event.target as HTMLInputElement
     const file = input.files?.[0]
     input.value = ''

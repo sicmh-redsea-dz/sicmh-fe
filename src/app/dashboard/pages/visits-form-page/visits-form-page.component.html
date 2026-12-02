@@ -69,7 +69,7 @@
             placeholder="Buscar paciente..."
             [formControl]="patientSearchControl"
             [readOnly]="patientSelectionLocked"
-            (focus)="showPatDropdown = true"
+            (focus)="handlePatFocus()"
           />
           <div *ngIf="isPatLoading" class="loader"></div>
         </div>
@@ -449,12 +449,20 @@
       <p *ngIf="savedSpecialty">Para cambiar de médico o paciente, primero retira la especialidad y guarda la consulta.</p>
       <div *ngIf="selectedSpecialty" [formGroup]="specialtyFields">
         <p>Los campos son opcionales. Para imágenes u otros archivos, utiliza los adjuntos de la consulta.</p>
-        <section *ngFor="let section of selectedSpecialty.sections">
+        <section class="specialty-section" *ngFor="let section of selectedSpecialty.sections">
           <div class="fancy-divider"><span>{{ section.name }}</span></div>
           <div class="specialty-fields">
-            <div class="textarea-group" *ngFor="let field of section.fields">
+            <div class="textarea-group specialty-field" [class.specialty-field-compact]="specialtyPresentation(field.code).size === 'compact'" [class.specialty-field-wide]="specialtyPresentation(field.code).size === 'wide'" *ngFor="let field of section.fields">
               <label [attr.for]="'specialty-' + field.code">{{ field.label }}</label>
-              <textarea [id]="'specialty-' + field.code" [formControlName]="field.code" maxlength="20000" [readOnly]="isSaving"></textarea>
+              <input *ngIf="specialtyFieldType(field.code) === 'checkbox'" type="checkbox"
+                [id]="'specialty-' + field.code" [checked]="pregnancyApplicable" (change)="togglePregnancy($event)" [disabled]="isSaving">
+              <input *ngIf="specialtyFieldType(field.code) === 'date'" type="date"
+                [id]="'specialty-' + field.code" [formControlName]="field.code"
+                [readOnly]="isSaving || field.code === 'fecha_probable_de_parto'">
+              <small *ngIf="field.code === 'fecha_probable_de_parto' && selectedSpecialty.code === 'ginecologia_y_obstetricia'">Estimación: FUM + 280 días. Activa Embarazo aplicable para calcularla.</small>
+              <input *ngIf="specialtyFieldType(field.code) === 'number'" type="number" [step]="specialtyPresentation(field.code).step || 'any'" [id]="'specialty-' + field.code" [formControlName]="field.code" [readOnly]="isSaving">
+              <input *ngIf="specialtyFieldType(field.code) === 'text'" type="text" [id]="'specialty-' + field.code" [formControlName]="field.code" maxlength="20000" [readOnly]="isSaving">
+              <textarea rows="3" *ngIf="specialtyFieldType(field.code) === 'textarea'" [id]="'specialty-' + field.code" [formControlName]="field.code" maxlength="20000" [readOnly]="isSaving"></textarea>
               <small class="error-text" *ngIf="specialtyFields.get(field.code)?.hasError('maxlength')">Máximo 20 000 caracteres.</small>
             </div>
           </div>

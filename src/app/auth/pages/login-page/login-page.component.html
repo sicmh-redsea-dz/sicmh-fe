@@ -40,13 +40,13 @@
 
     <div class="wrap-input" [class.invalid]="loginForm.get('password')?.touched && loginForm.get('password')?.invalid">
         <label class="label-input" for="login-password">Contraseña</label>
-        <span class="field-icon lock" aria-hidden="true"></span>
-        <input class="input"
-                type="password"
+        <div class="password-field"><span class="field-icon lock" aria-hidden="true"></span><input #passwordInput1 class="input"
+                type="password" autocomplete="current-password"
                 id="login-password"
                 formControlName="password"
                 placeholder="Tu contraseña">
         <span class="focus-input"></span>
+        <app-password-toggle [input]="passwordInput1"></app-password-toggle></div>
         <small class="error-text" *ngIf="loginForm.get('password')?.touched && loginForm.get('password')?.errors?.['required']">
           Este campo es obligatorio.
         </small>
@@ -88,9 +88,12 @@
         <div class="wrapper-btn">
             <div class="background-btn"></div>
             <button class="form-btn"
-                    [disabled]="loginForm.invalid"
+                    [disabled]="loginForm.invalid || isSubmitting"
+                    [attr.aria-busy]="isSubmitting"
                     type="submit">
-                Iniciar sesión <span aria-hidden="true">&#10230;</span>
+                {{ isSubmitting ? 'Iniciando sesión…' : 'Iniciar sesión' }}
+                <span *ngIf="isSubmitting" class="login-spinner" aria-hidden="true"></span>
+                <span *ngIf="!isSubmitting" aria-hidden="true">&#10230;</span>
             </button>
         </div>
     </div>

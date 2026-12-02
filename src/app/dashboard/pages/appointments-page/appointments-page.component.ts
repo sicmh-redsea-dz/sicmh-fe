@@ -1,4 +1,5 @@
-import { Component, inject, ViewChild, AfterViewInit } from '@angular/core'
+import { formatNewDate } from '../../../shared/utils/date-formatters'
+import { Component, inject, ViewChild, AfterViewInit, OnInit } from '@angular/core'
 import { FormBuilder, FormGroup, Validators } from '@angular/forms'
 import { CalendarOptions } from '@fullcalendar/core'
 import { FullCalendarComponent } from '@fullcalendar/angular'
@@ -18,7 +19,7 @@ import { trackById, trackBySelf } from '../../../shared/utils/track-by'
   templateUrl: './appointments-page.component.html',
   styleUrl: './appointments-page.component.css'
 })
-export class AppointmentsPageComponent implements AfterViewInit {
+export class AppointmentsPageComponent implements OnInit, AfterViewInit {
   public trackById = trackById
   public trackBySelf = trackBySelf
   public trackByCitaId = (_: number, c: Cita) => c.CitaID
@@ -81,7 +82,9 @@ export class AppointmentsPageComponent implements AfterViewInit {
   })
 
   // ── Calendar ─────────────────────────────────────────────────────────
-  canEdit = this.authService.hasAnyPermission(['schedule.create', 'schedule.update', 'schedule.delete'])
+  get canCreate() { return this.authService.hasPermission('schedule.create') }
+  get canUpdate() { return this.authService.hasPermission('schedule.update') }
+  get canDelete() { return this.authService.hasPermission('schedule.delete') }
 
   calendarOptions: CalendarOptions = {
     plugins:        [dayGridPlugin, interactionPlugin],
@@ -132,6 +135,11 @@ export class AppointmentsPageComponent implements AfterViewInit {
   }
 
 
+  ngOnInit(): void {
+    this.selectedDate = formatNewDate(new Date())
+    this.loadCitasForDate(this.selectedDate)
+  }
+
   ngAfterViewInit() {
     this.schedulingService.getDoctors().subscribe({ next: docs => this.doctors = docs })
     this.schedulingService.getSources().subscribe({
@@ -154,12 +162,16 @@ export class AppointmentsPageComponent implements AfterViewInit {
 
   // ── Modal: open / close ───────────────────────────────────────────────
   openCreateModal() {
+    if (!this.canCreate) return
+    this.citaForm.enable()
     this.editingCita = null
     this.citaForm.reset({ tipo: 'consulta', estado: 'pendiente', source: this.sources[0] ?? null })
     this.showModal = true
   }
 
   onCitaRowClick(cita: Cita) {
+    if (this.canUpdate) this.citaForm.enable()
+    else this.citaForm.disable()
     this.editingCita = cita
     this.citaForm.patchValue({
       titulo:                 cita.Titulo,
@@ -183,6 +195,7 @@ export class AppointmentsPageComponent implements AfterViewInit {
 
   // ── CRUD ──────────────────────────────────────────────────────────────
   saveCita() {
+    if (this.editingCita ? !this.canUpdate : !this.canCreate) return
     if (this.citaForm.invalid) { this.citaForm.markAllAsTouched(); return }
     this.isSaving = true
     const raw = this.citaForm.value
@@ -206,7 +219,7 @@ export class AppointmentsPageComponent implements AfterViewInit {
   }
 
   deleteCita() {
-    if (!this.editingCita) return
+    if (!this.editingCita || !this.canDelete) return
     Swal.fire({
       title: '¿Eliminar cita?', text: 'Esta acción no se puede deshacer.',
       icon: 'warning', showCancelButton: true,

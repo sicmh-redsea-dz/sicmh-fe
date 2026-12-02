@@ -7,7 +7,7 @@ import { InvoicesService } from '../../services/invoices-services/invoices.servi
 import { BillingService } from '../../services/billing-service/billing.service'
 import { BillingDaySummary, BillingLedgerItem, BillingPatientSummary, BillingReport, BillingSummary } from '../../interface/billing.interface'
 import { trackByKey, trackById } from '../../../shared/utils/track-by'
-import { debounceTime, distinctUntilChanged, finalize, Subject } from 'rxjs'
+import { debounceTime, distinctUntilChanged, finalize, firstValueFrom, Subject, Subscription } from 'rxjs'
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop'
 import { Invoice } from '../../interface/invoice-response.interface'
 import { AuthService } from '../../../auth/services/auth.service'
@@ -67,8 +67,11 @@ export class BillingPageComponent {
     from: '',
     to: '',
     station: 'all',
-    status: 'all'
+    status: 'all',
+    doctorId: ''
   }
+  public reportDoctors: Array<{ id: string; name: string }> = []
+  private reportRequest?: Subscription
   public stationOptions = [
     { key: 'consulta', label: 'Consulta' },
     { key: 'emergencia', label: 'Emergencia' },
@@ -111,6 +114,10 @@ export class BillingPageComponent {
 
   constructor() {
     this.getInvoices()
+    this.billingService.getReportDoctors().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: doctors => this.reportDoctors = doctors,
+      error: message => Swal.fire('Error', message, 'error')
+    })
     this.initReportFilters()
     this.loadReport()
 
@@ -268,6 +275,7 @@ export class BillingPageComponent {
       from,
       to,
       station: this.reportFilters.station,
+      doctorId: this.reportFilters.doctorId,
       status: this.reportFilters.status
     })
       .pipe(
@@ -295,15 +303,17 @@ export class BillingPageComponent {
   }
 
   public loadReport() {
+    this.reportRequest?.unsubscribe()
     this.reportLoading = true
     this.fetchReport()
   }
 
   private fetchReport() {
-    this.billingService.getReport({
+    this.reportRequest = this.billingService.getReport({
       from: this.reportFilters.from,
       to: this.reportFilters.to,
       station: this.reportFilters.station,
+      doctorId: this.reportFilters.doctorId,
       status: this.reportFilters.status
     })
       .pipe(
@@ -336,6 +346,7 @@ export class BillingPageComponent {
       from: this.reportFilters.from,
       to: this.reportFilters.to,
       station: this.reportFilters.station,
+      doctorId: this.reportFilters.doctorId,
       status: this.reportFilters.status
     })
       .pipe(
@@ -359,43 +370,37 @@ export class BillingPageComponent {
       })
   }
 
-  public exportLedgerCsv() {
-    if (!this.reportLedger.length) return
-    const headers = [
-      'Fecha',
-      'Paciente',
-      'Estacion',
-      'Categoria',
-      'Descripcion',
-      'Cantidad',
-      'Precio',
-      'Total',
-      'Estado',
-      'Origen'
-    ]
-    const rows = this.reportLedger.map((item) => [
-      item.occurredAt,
-      item.patientName,
-      item.station ?? '',
-      item.category,
-      item.description.replace(/\n/g, ' '),
-      item.quantity,
-      item.unitPrice,
-      item.total,
-      item.status,
-      item.source
-    ])
-    const csv = [headers, ...rows]
-      .map((row) => row.map((cell) => `"${String(cell ?? '').replace(/"/g, '""')}"`).join(','))
-      .join('\n')
+  public downloadingExcelReport = false
 
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
-    const link = document.createElement('a')
-    const url = URL.createObjectURL(blob)
-    link.href = url
-    link.download = `reporte-facturacion-${this.reportFilters.from}-${this.reportFilters.to}.csv`
-    link.click()
-    URL.revokeObjectURL(url)
+  public async exportLedgerExcel() {
+    if (!this.authService.hasPermission('invoice.read') || !this.reportLedger.length || this.downloadingExcelReport) return
+    this.downloadingExcelReport = true
+    const filters = { ...this.reportFilters }
+    const filename = `reporte-facturacion-${this.reportFilters.from}-${this.reportFilters.to}.xlsx`
+    try {
+      const report = await firstValueFrom(this.billingService.getReport(filters))
+      const items = report.ledger
+      const { buildBillingExcel } = await import('../../helpers/billing-excel')
+      const buffer = await buildBillingExcel(items)
+      const blob = new Blob([new Uint8Array(buffer)], {
+        type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+      })
+      const url = URL.createObjectURL(blob)
+      const link = document.createElement('a')
+      link.href = url
+      link.download = filename
+      document.body.appendChild(link)
+      try {
+        link.click()
+      } finally {
+        link.remove()
+        setTimeout(() => URL.revokeObjectURL(url), 1000)
+      }
+    } catch {
+      Swal.fire('Error', 'No se pudo generar el archivo Excel', 'error')
+    } finally {
+      this.downloadingExcelReport = false
+    }
   }
 
   public getSummaryTotal(value: number | undefined) {
@@ -415,6 +420,7 @@ export class BillingPageComponent {
     this.reportFilters.to = formatNewDate(today)
     this.reportFilters.station = 'all'
     this.reportFilters.status = 'all'
+    this.reportFilters.doctorId = ''
   }
 
   private resolveQuickRange(term: string) {

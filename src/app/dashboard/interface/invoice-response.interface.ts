@@ -24,6 +24,7 @@ export interface InvoiceForm {
   patient: string;
   amount: string;
   service: string[];
+  lineItems?: { serviceId?: string; description: string; quantity: number; unitPrice: number }[];
   elderlyDiscount?: number;
   promCode?: string;
   discount?: number;

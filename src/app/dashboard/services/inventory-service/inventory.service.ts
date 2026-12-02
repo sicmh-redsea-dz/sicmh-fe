@@ -82,6 +82,17 @@ export class InventoryService {
       )
   }
 
+  public deleteArticle(id: string | number): Observable<any> {
+    return this.http.delete(`${this.baseUrl}/app/inventory/${id}`).pipe(
+      map(response => {
+        if (String(this._selectedItem()?.id) === String(id)) this._selectedItem.set(null)
+        this._listOfInvItems.update(items => items?.filter(item => String(item.id) !== String(id)) ?? null)
+        return response
+      }),
+      catchError(error => throwError(() => formatApiError(error)))
+    )
+  }
+
   public updArticle( params: Record< string, any>, articId: string): Observable<any> {
     const url = `${this.baseUrl}/app/inventory/edit-item/${articId}`
     return this.http.patch(url, params, {})

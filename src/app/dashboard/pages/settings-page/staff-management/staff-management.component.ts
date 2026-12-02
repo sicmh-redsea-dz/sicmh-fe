@@ -173,15 +173,26 @@ export class StaffManagementComponent implements OnInit {
       title: 'Cambiar contraseña',
       html: `
         <p>Nueva contraseña para <strong>${user.name}</strong></p>
-        <input id="swal-new-password" type="password" class="swal2-input"
-          placeholder="Nueva contraseña (mín. 6 caracteres)" autocomplete="new-password">
-        <input id="swal-confirm-password" type="password" class="swal2-input"
-          placeholder="Confirmar contraseña" autocomplete="new-password">
+        <div style="position:relative;margin:20px 0 0"><input id="swal-new-password" type="password" class="swal2-input" style="width:100%;margin:0;box-sizing:border-box;padding-right:48px" placeholder="Nueva contrase&#241;a (m&#237;n. 6 caracteres)" autocomplete="new-password"><button type="button" data-password-target="swal-new-password" aria-controls="swal-new-password" aria-pressed="false" aria-label="Mostrar contrase&#241;a" style="position:absolute;right:4px;top:50%;transform:translateY(-50%);width:40px;height:40px;display:grid;place-items:center;background:transparent;border:0;border-radius:6px;color:#0e7490;cursor:pointer"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/><path data-eye-slash d="M3 3l18 18" style="display:none"/></svg></button></div>
+        <div style="position:relative;margin:20px 0 0"><input id="swal-confirm-password" type="password" class="swal2-input" style="width:100%;margin:0;box-sizing:border-box;padding-right:48px" placeholder="Confirmar contrase&#241;a" autocomplete="new-password"><button type="button" data-password-target="swal-confirm-password" aria-controls="swal-confirm-password" aria-pressed="false" aria-label="Mostrar contrase&#241;a" style="position:absolute;right:4px;top:50%;transform:translateY(-50%);width:40px;height:40px;display:grid;place-items:center;background:transparent;border:0;border-radius:6px;color:#0e7490;cursor:pointer"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/><path data-eye-slash d="M3 3l18 18" style="display:none"/></svg></button></div>
       `,
       showCancelButton: true,
       confirmButtonText: 'Guardar',
       cancelButtonText: 'Cancelar',
       focusConfirm: false,
+      didOpen: popup => {
+        popup.querySelectorAll<HTMLButtonElement>('[data-password-target]').forEach(toggle => {
+          toggle.addEventListener('click', () => {
+            const input = popup.querySelector<HTMLInputElement>('#' + toggle.dataset['passwordTarget'])
+            if (!input) return
+            const visible = input.type === 'password'
+            input.type = visible ? 'text' : 'password'
+            toggle.setAttribute('aria-pressed', String(visible))
+            toggle.setAttribute('aria-label', visible ? 'Ocultar contrase\u00f1a' : 'Mostrar contrase\u00f1a')
+            toggle.querySelector('[data-eye-slash]')?.setAttribute('style', visible ? '' : 'display:none')
+          })
+        })
+      },
       preConfirm: () => {
         const popup = Swal.getPopup()!
         const password = (popup.querySelector('#swal-new-password') as HTMLInputElement).value

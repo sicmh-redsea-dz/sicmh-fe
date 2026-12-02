@@ -59,7 +59,8 @@ export class PermissionsComponent implements OnInit {
       label: 'Consulta externa',
       items: [
         { key: 'visits.outpatient.read', label: 'Ver consulta externa', description: 'Consultar atenciones y reportes de consulta externa.' },
-        { key: 'visits.outpatient.update', label: 'Editar consulta externa', description: 'Registrar y actualizar consultas externas.' },
+        { key: 'visits.outpatient.create', label: 'Crear consulta externa', description: 'Registrar nuevas atenciones.' },
+        { key: 'visits.outpatient.update', label: 'Editar consulta externa', description: 'Actualizar consultas externas existentes.' },
         { key: 'visits.inventory.manage', label: 'Insumos en consulta externa', description: 'Agregar inventario y facturarlo desde la consulta externa.' }
       ]
     },
@@ -67,21 +68,24 @@ export class PermissionsComponent implements OnInit {
       label: 'Emergencia',
       items: [
         { key: 'visits.emergency.read', label: 'Ver emergencias', description: 'Consultar atenciones y reportes de emergencia.' },
-        { key: 'visits.emergency.update', label: 'Editar emergencias', description: 'Registrar, actualizar y gestionar camas de emergencia.' }
+        { key: 'visits.emergency.create', label: 'Crear emergencias', description: 'Registrar nuevas atenciones.' },
+        { key: 'visits.emergency.update', label: 'Editar emergencias', description: 'Actualizar y gestionar camas de emergencia.' }
       ]
     },
     {
       label: 'Quirófano',
       items: [
         { key: 'visits.operating_room.read', label: 'Ver quirófano', description: 'Consultar atenciones y reportes de quirófano.' },
-        { key: 'visits.operating_room.update', label: 'Editar quirófano', description: 'Registrar, actualizar y gestionar quirófanos.' }
+        { key: 'visits.operating_room.create', label: 'Crear quir?fano', description: 'Registrar nuevas atenciones.' },
+        { key: 'visits.operating_room.update', label: 'Editar quirófano', description: 'Actualizar y gestionar quirófanos.' }
       ]
     },
     {
       label: 'Hospitalización',
       items: [
         { key: 'visits.hospitalization.read', label: 'Ver hospitalización', description: 'Consultar atenciones y reportes de hospitalización.' },
-        { key: 'visits.hospitalization.update', label: 'Editar hospitalización', description: 'Registrar, actualizar y gestionar camas de hospitalización.' }
+        { key: 'visits.hospitalization.create', label: 'Crear hospitalizaci?n', description: 'Registrar nuevas atenciones.' },
+        { key: 'visits.hospitalization.update', label: 'Editar hospitalización', description: 'Actualizar y gestionar camas de hospitalización.' }
       ]
     },
     {
@@ -93,9 +97,15 @@ export class PermissionsComponent implements OnInit {
     {
       label: 'Inventario',
       items: [
-        { key: 'inventory.read', label: 'Ver inventario', description: 'Consultar insumos.' },
+        { key: 'inventory.read', label: 'Ver inventario', description: 'Acceder al módulo de inventario; requiere autorizar las ubicaciones que podrá consultar.' },
+        { key: 'inventory.main.read', label: 'Ver inventario: General', description: 'Consultar esta ubicación y permitirla en traspasos autorizados.' },
+        { key: 'inventory.outpatient.read', label: 'Ver inventario: Consulta externa', description: 'Consultar esta ubicación y permitirla en traspasos autorizados.' },
+        { key: 'inventory.emergency.read', label: 'Ver inventario: Emergencia', description: 'Consultar esta ubicación y permitirla en traspasos autorizados.' },
+        { key: 'inventory.operating_room.read', label: 'Ver inventario: Quirófano', description: 'Consultar esta ubicación y permitirla en traspasos autorizados.' },
+        { key: 'inventory.hospitalization.read', label: 'Ver inventario: Hospitalización', description: 'Consultar esta ubicación y permitirla en traspasos autorizados.' },
         { key: 'inventory.create', label: 'Agregar inventario', description: 'Crear nuevos productos.' },
         { key: 'inventory.update', label: 'Editar inventario', description: 'Actualizar existencias.' },
+        { key: 'inventory.delete', label: 'Eliminar productos', description: 'Dar de baja productos sin existencias ni insumos vinculados a atenciones. Requiere acceso a General.' },
         { key: 'inventory.transfer', label: 'Traspasos', description: 'Mover stock entre subinventarios.' }
       ]
     },
@@ -111,7 +121,10 @@ export class PermissionsComponent implements OnInit {
     {
       label: 'Agenda',
       items: [
-        { key: 'schedule.create', label: 'Crear eventos', description: 'Registrar eventos en calendario.' }
+        { key: 'schedule.read', label: 'Ver citas', description: 'Consultar el calendario y los detalles de las citas.' },
+        { key: 'schedule.create', label: 'Crear eventos', description: 'Registrar eventos en calendario.' },
+        { key: 'schedule.update', label: 'Editar citas', description: 'Modificar citas existentes.' },
+        { key: 'schedule.delete', label: 'Eliminar citas', description: 'Eliminar citas del calendario.' }
       ]
     },
     {

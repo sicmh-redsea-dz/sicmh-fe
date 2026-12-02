@@ -3,7 +3,7 @@ import type { ClinicalProfileResponse } from '../../components/clinical-profile/
 import { computed, inject, Injectable, signal } from '@angular/core';
 import { formatApiError } from '../../../shared/utils/api-error'
 import { environment } from '../../../../environments/environment';
-import { catchError, finalize, map, Observable, of, shareReplay, tap, throwError, timeout } from 'rxjs';
+import { catchError, map, Observable, of, shareReplay, tap, throwError, timeout } from 'rxjs';
 import { Doctor, FormVisit } from '../../interface/visits-response.interface';
 import { ShortPatient } from '../../interface/patients-response.interface';
 import { Histories, SimpleVisit, Visit, Stock, PrescriptionContext } from '../../interface/visits-service.interface'
@@ -23,7 +23,6 @@ export class VisitsService {
     return this.http.get<{ data: ClinicalProfileResponse }>(`${this.baseUrl}/app/patients/${patientId}/clinical-profile`).pipe(
       map(response => response.data), catchError(error => throwError(() => formatApiError(error))))
   }
-  private static readonly PATIENT_CACHE_TTL_MS = 5 * 60 * 1000
   private readonly baseUrl: string = environment.baseUrl
   private http = inject( HttpClient )
 
@@ -32,8 +31,6 @@ export class VisitsService {
       .pipe(map(({ data }) => data.specialties), catchError((err) => throwError(() => formatApiError(err))))
   }
   private doctorsCatalog$?: Observable<Doctor[]>
-  private patientSearchCache = new Map<string, { expiresAt: number; results: ShortPatient[] }>()
-  private patientSearchInFlight = new Map<string, Observable<ShortPatient[]>>()
   private _selectedVisit = signal<Visit | null>(null)
   readonly selectedVisit = this._selectedVisit.asReadonly()
 
@@ -106,14 +103,6 @@ export class VisitsService {
     const cleanTerm = term.trim()
     if (cleanTerm.length < 2) return of([])
 
-    const cacheKey = this.normalizeSearchTerm(cleanTerm)
-    const cached = this.patientSearchCache.get(cacheKey)
-    if (cached && cached.expiresAt > Date.now()) return of(cached.results)
-    if (cached) this.patientSearchCache.delete(cacheKey)
-
-    const inFlight = this.patientSearchInFlight.get(cacheKey)
-    if (inFlight) return inFlight
-
     const url: string = `${this.baseUrl}/app/visits/search/patients`
     const traceId = this.createPatientSearchTraceId()
     const startedAt = performance.now()
@@ -127,7 +116,7 @@ export class VisitsService {
       termLength: cleanTerm.length
     })
 
-    const request$ = this.http.get<any>(url, { params, headers, observe: 'response' })
+    return this.http.get<any>(url, { params, headers, observe: 'response' })
       .pipe(
         timeout(12000),
         tap((response) => console.info('[patient-search]', {
@@ -141,10 +130,6 @@ export class VisitsService {
           const { patients } = data
           return patients as ShortPatient[]
         }),
-        tap((results) => this.patientSearchCache.set(cacheKey, {
-          expiresAt: Date.now() + VisitsService.PATIENT_CACHE_TTL_MS,
-          results
-        })),
         catchError(( err ) => {
           console.error('[patient-search]', {
             event: 'failed',
@@ -157,13 +142,8 @@ export class VisitsService {
             ? 'La búsqueda de pacientes tardó demasiado.'
             : 'No se pudo completar la búsqueda de pacientes.'
           return throwError(() => `${message} Código de seguimiento: ${traceId}`)
-        }),
-        finalize(() => this.patientSearchInFlight.delete(cacheKey)),
-        shareReplay({ bufferSize: 1, refCount: false })
+        })
       )
-
-    this.patientSearchInFlight.set(cacheKey, request$)
-    return request$
   }
 
   private normalizeSearchTerm(value: string): string {

@@ -64,7 +64,7 @@
             type="text"
             placeholder="Buscar paciente..."
             [formControl]="patientSearchControl"
-            (focus)="showPatDropdown = true"
+            (focus)="handlePatFocus()"
 
           />
           <div *ngIf="isPatLoading" class="loader"></div>
@@ -86,6 +86,17 @@
         <input type="text" [value]="patientAge ?? ''" readonly aria-label="Edad del paciente en a&#241;os">
       </div>
     </div>
+
+    <app-clinical-profile *ngIf="caller === 'nv'"
+      [patientId]="visitForm.get('patient')?.value || ''"
+      [recoveryState]="recoveredProfile"
+      (reviewChange)="onProfileReview($event)"
+      (saveBlocked)="profileSaveBlocked = $event; draft?.changed()"></app-clinical-profile>
+
+    <p *ngIf="caller !== 'nv' && selectedVisit()?.clinicalProfileSnapshot as snapshot">
+      Ficha clínica revisada el {{ snapshot.reviewedAt | date:'dd/MM/yyyy HH:mm' }}.
+      Esta atención conserva la versión {{ snapshot.version }}; la ficha vigente se revisará en la próxima atención.
+    </p>
 
     <div formGroupName="expediente">
       <div class="fancy-divider">
@@ -125,11 +136,14 @@
           </small>
         </div>
 
+        <details *ngIf="caller !== 'nv'">
+          <summary>Alergias y medicamentos documentados en esta atención</summary>
         <div class="textareas-row">
           <div class="textarea-group">
             <label>Alergias</label>
             <textarea
               formControlName="allergies"
+              [readonly]="!!selectedVisit()?.clinicalProfileSnapshot"
               placeholder="Alergias conocidas del paciente."></textarea>
             <small class="error-text" *ngIf="visitForm.get('expediente.standard.allergies')?.invalid && (visitForm.get('expediente.standard.allergies')?.touched || visitForm.get('expediente.standard.allergies')?.dirty)">
               Este campo es obligatorio.
@@ -140,12 +154,14 @@
             <label>Medicamentos actuales</label>
             <textarea
               formControlName="currentMeds"
+              [readonly]="!!selectedVisit()?.clinicalProfileSnapshot"
               placeholder="Medicamentos que consume actualmente."></textarea>
             <small class="error-text" *ngIf="visitForm.get('expediente.standard.currentMeds')?.invalid && (visitForm.get('expediente.standard.currentMeds')?.touched || visitForm.get('expediente.standard.currentMeds')?.dirty)">
               Este campo es obligatorio.
             </small>
           </div>
         </div>
+        </details>
       </div>
     </div>
 
@@ -154,7 +170,7 @@
     </div>
 
     <div class="input-columns">
-      <div class="left-column">
+      <div class="left-column" style="width: 100%">
         <div class="number-input-group">
           <label>Presion</label>
           <div class="number-input">
@@ -247,42 +263,11 @@
         </div>
       </div>
 
-      <div class="divider-vertical"></div>
-      <div class="right-column">
-        <div class="calculated-input-group">
-          <label>IMC</label>
-          <input class="calculated-input"
-                type="text" 
-                formControlName="BMI"
-                placeholder="Ej. 22.86"/>
-        </div>
 
-        <div class="calculated-input-group">
-          <label>% De Grasa</label>
-          <input class="calculated-input"
-                type="text" 
-                formControlName="fatPercentage"
-                placeholder="Ej. 25.8%"/>
-        </div>
-
-        <div class="calculated-input-group">
-          <label>Grasa Visceral</label>
-          <input class="calculated-input" 
-                type="text" 
-                formControlName="visceralFat"
-                placeholder="Ej. 1.07"/>
-        </div>
-
-        <div class="calculated-input-group">
-          <label>Edad Metabólica</label>
-          <input class="calculated-input" 
-                type="text" 
-                formControlName="ageAccordingToWeight"
-                placeholder="Ej. 32"/>
-        </div>
-      </div>
     </div>
 
+    <details *ngIf="caller !== 'nv'">
+      <summary>Antecedentes documentados en esta atención</summary>
     <div class="fancy-divider">
       <span>Antecedentes</span>
     </div>
@@ -292,6 +277,7 @@
         <label>Patologicos</label>
         <textarea
           formControlName="pathologicalHst"
+          [readonly]="!!selectedVisit()?.clinicalProfileSnapshot"
           placeholder="Escribe aquí el antecedente patológico del paciente."></textarea>
         <small class="error-text" *ngIf="visitForm.get('pathologicalHst')?.invalid && (visitForm.get('pathologicalHst')?.touched || visitForm.get('pathologicalHst')?.dirty)">
           Este campo es obligatorio.
@@ -302,6 +288,7 @@
         <label>Familiares</label>
         <textarea
           formControlName="familyHst"
+          [readonly]="!!selectedVisit()?.clinicalProfileSnapshot"
           placeholder="Escribe aquí el antecedente familiar del paciente."></textarea>
         <small class="error-text" *ngIf="visitForm.get('familyHst')?.invalid && (visitForm.get('familyHst')?.touched || visitForm.get('familyHst')?.dirty)">
           Este campo es obligatorio.
@@ -314,6 +301,7 @@
         <label>Quirurgicos</label>
         <textarea
           formControlName="surgicalHst"
+          [readonly]="!!selectedVisit()?.clinicalProfileSnapshot"
           placeholder="Escribe aquí el antecedente quirúrgico del paciente."></textarea>
         <small class="error-text" *ngIf="visitForm.get('surgicalHst')?.invalid && (visitForm.get('surgicalHst')?.touched || visitForm.get('surgicalHst')?.dirty)">
           Este campo es obligatorio.
@@ -324,12 +312,15 @@
         <label>Habitos</label>
         <textarea
           formControlName="backgroundHst"
+          [readonly]="!!selectedVisit()?.clinicalProfileSnapshot"
           placeholder="Escribe aquí el antecedente por habitos del paciente."></textarea>
         <small class="error-text" *ngIf="visitForm.get('backgroundHst')?.invalid && (visitForm.get('backgroundHst')?.touched || visitForm.get('backgroundHst')?.dirty)">
           Este campo es obligatorio.
         </small>
       </div>
     </div>
+
+    </details>
 
     <app-consent-manager
       #consentManager
@@ -651,7 +642,7 @@
         Regresar
       </button>
       <button class="submit-btn"
-              [disabled]="visitForm.invalid || isSaving"
+              [disabled]="visitForm.invalid || isSaving || (caller === 'nv' && profileSaveBlocked)"
               type="submit">
         <i class="fa-solid fa-spinner fa-spin" *ngIf="isSaving"></i>
         {{ isSaving ? 'Guardando...' : actionButtonText }}

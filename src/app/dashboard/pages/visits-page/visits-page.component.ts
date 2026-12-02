@@ -28,7 +28,7 @@ export class VisitsPageComponent implements OnInit {
   public managementLabel: string | null = null
   private authService = inject(AuthService)
   public canCreateVisit(): boolean {
-    return this.authService.hasPermission(this.modulePermission('update'))
+    return this.authService.hasPermission(this.modulePermission('create'))
   }
 
   public canEditVisit(): boolean {
@@ -86,7 +86,7 @@ export class VisitsPageComponent implements OnInit {
     this.getVisits()
   }
 
-  private modulePermission(action: 'read' | 'update'): Permission {
+  private modulePermission(action: 'read' | 'create' | 'update'): Permission {
     const prefixByRoute: Record<string, string> = {
       visits: 'outpatient',
       emergency: 'emergency',

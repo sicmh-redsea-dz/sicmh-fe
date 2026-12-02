@@ -18,10 +18,10 @@ export const permissionsGuard: CanActivateFn = (route) => {
 
   const evaluatePermissions = () => {
     if (required && !authService.hasPermission(required)) {
-      return router.parseUrl('/dashboard/main')
+      return router.parseUrl(authService.firstAccessibleUrl())
     }
     if (requiredAny && requiredAny.length > 0 && !authService.hasAnyPermission(requiredAny)) {
-      return router.parseUrl('/dashboard/main')
+      return router.parseUrl(authService.firstAccessibleUrl())
     }
     return true
   }

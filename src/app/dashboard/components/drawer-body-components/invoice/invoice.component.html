@@ -144,10 +144,10 @@
       <p>Cargos generados desde servicios, movimientos, inventario y registros manuales.</p>
     </div>
     <div class="section-body">
-      <div class="service-picker" *ngIf="!isReadOnly && isDrawerSetToUpd()">
+      <div class="service-picker" *ngIf="!isReadOnly">
         <div class="form-group">
           <label>Servicio</label>
-          <select [(ngModel)]="selectedServiceId" [ngModelOptions]="{standalone: true}" [disabled]="serviceSaving">
+          <select [(ngModel)]="selectedServiceId" [ngModelOptions]="{standalone: true}" [disabled]="serviceSaving || invoiceSaving">
             <option value="">Selecciona un servicio</option>
             @for(service of options.services; track service.id) {
               <option [value]="service.id">
@@ -160,10 +160,21 @@
           class="btn service-add"
           type="button"
           (click)="onAddService()"
-          [disabled]="!selectedServiceId || serviceSaving"
+          [disabled]="!selectedServiceId || serviceSaving || invoiceSaving"
         >
           {{ serviceSaving ? 'Agregando...' : 'Agregar' }}
         </button>
+      </div>
+      <div class="service-picker" *ngIf="!isReadOnly">
+        <div class="form-group">
+          <label>Descripción del cargo manual</label>
+          <input type="text" maxlength="500" [(ngModel)]="manualDescription" [ngModelOptions]="{standalone: true}" [disabled]="serviceSaving || invoiceSaving" placeholder="Ej. procedimiento o servicio adicional">
+        </div>
+        <div class="form-group">
+          <label>Monto del cargo (L.)</label>
+          <input type="number" min="0" step="0.01" [(ngModel)]="manualPrice" [ngModelOptions]="{standalone: true}" [disabled]="serviceSaving || invoiceSaving" placeholder="0.00">
+        </div>
+        <button class="btn service-add" type="button" (click)="onAddManualCharge()" [disabled]="!manualDescription.trim() || manualPrice === null || manualPrice < 0 || serviceSaving || invoiceSaving">Agregar cargo</button>
       </div>
       @if(selectedServices.length > 0) {
         <div class="service-list">
@@ -175,11 +186,11 @@
               </div>
               <div class="service-meta">
                 <span class="service-price">L. {{ ss.price | number:'1.2-2' }}</span>
-                @if(!isReadOnly && isDrawerSetToUpd()) {
+                @if(!isReadOnly) {
                   <button
                     class="btn-remove-service"
                     type="button"
-                    [disabled]="serviceRemoving.has(ss.id)"
+                    [disabled]="serviceRemoving.has(ss.id) || invoiceSaving"
                     (click)="onRemoveService(ss.id)"
                     title="Eliminar cargo"
                   >
@@ -287,11 +298,11 @@
   </section>
 
   <div class="form-actions">
-    <button class="btn cancel" type="button" (click)="onHandleCancel()">
+    <button class="btn cancel" type="button" (click)="onHandleCancel()" [disabled]="invoiceSaving">
       {{ isReadOnly ? 'Cerrar' : 'Cancelar' }}
     </button>
-    <button class="btn submit" type="submit" *ngIf="!isReadOnly" [disabled]="invoiceForm.invalid">
-      {{drawerTexts().btnText}}
+    <button class="btn submit" type="submit" *ngIf="!isReadOnly" [disabled]="invoiceForm.invalid || invoiceSaving || serviceSaving || serviceRemoving.size > 0">
+      {{ invoiceSaving ? 'Guardando...' : drawerTexts().btnText }}
     </button>
   </div>
 </form>

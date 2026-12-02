@@ -1,4 +1,5 @@
 import { AppointmentsPageComponent } from './pages/appointments-page/appointments-page.component'
+import { NoAccessPageComponent } from '../auth/pages/no-access-page.component'
 import { NgModule } from '@angular/core';
 import { RouterModule, Routes } from '@angular/router';
 import { DashboardLayoutComponent } from './layouts/dashboard-layout/dashboard-layout.component';
@@ -29,6 +30,7 @@ const routes: Routes = [
     path: '',
     component: DashboardLayoutComponent,
     children: [
+      { path: 'no-access', component: NoAccessPageComponent },
       { 
         path: 'appointments',
         component: AppointmentsPageComponent,
@@ -87,7 +89,7 @@ const routes: Routes = [
             component: VisitsFormPageV2Component,
             canActivate: [permissionsGuard],
             data: {
-              permissions: ['visits.operating_room.update'],
+              permissions: ['visits.operating_room.create'],
               origin: 'oroom',
               stockSearchId: 'operating_room',
               includeSubinventoryInPayload: false,
@@ -144,7 +146,7 @@ const routes: Routes = [
             component: VisitsFormPageV2Component,
             canActivate: [permissionsGuard],
             data: {
-              permissions: ['visits.hospitalization.update'],
+              permissions: ['visits.hospitalization.create'],
               origin: 'hospitalization',
               stockSearchId: 'hospitalization',
               includeSubinventoryInPayload: false,
@@ -217,7 +219,7 @@ const routes: Routes = [
             component: VisitsFormPageV2Component,
             canActivate: [permissionsGuard],
             data: {
-              permissions: ['visits.emergency.update'],
+              permissions: ['visits.emergency.create'],
               origin: 'emergency',
               stockSearchId: 'emergency',
               includeSubinventoryInPayload: true,
@@ -257,7 +259,7 @@ const routes: Routes = [
             path: 'new-visit', 
             component: VisitsFormPageComponent,
             canActivate: [permissionsGuard],
-            data: { permissions: ['visits.outpatient.update'] }
+            data: { permissions: ['visits.outpatient.create'] }
           },
           { 
             path: 'edit-visit/:id', 
@@ -310,13 +312,13 @@ const routes: Routes = [
             path: 'products/new-item', 
             component: InventoryFormPageComponent,
             canActivate: [permissionsGuard],
-            data: { permissions: ['inventory.create'] }
+            data: { permissions: ['inventory.create', 'inventory.main.read'] }
           },
           { 
             path: 'products/edit-item/:id', 
             component: InventoryFormPageComponent,
             canActivate: [permissionsGuard],
-            data: { permissions: ['inventory.update'] }
+            data: { permissions: ['inventory.update', 'inventory.main.read'] }
           },
           { path: 'products-sub1', redirectTo: 'products', pathMatch: 'full' },
           { path: 'products-sub2', redirectTo: 'products', pathMatch: 'full' },

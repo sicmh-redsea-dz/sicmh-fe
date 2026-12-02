@@ -59,20 +59,26 @@ export class InventoryPageComponent implements OnInit {
   public canCreateInventory = computed(() =>
     this.authService.hasPermission('inventory.create')
   )
+  public deletingItem = false
+  public canDeleteInventory = computed(() =>
+    this.authService.hasPermission('inventory.delete') && this.authService.hasPermission('inventory.main.read')
+  )
   public canUpdateInventory = computed(() =>
     this.authService.hasPermission('inventory.update')
   )
   public canTransferInventory = computed(() =>
     this.authService.hasPermission('inventory.transfer') &&
+    this.authService.hasPermission('inventory.main.read') &&
     this.inventoryTabs().some((tab) => tab.id !== 'main')
   )
   private destroyRef = inject(DestroyRef)
 
   private readonly allInventoryTabs: InventoryTab[] = [
-    { id: 'main', label: 'General', readOnly: false },
-    { id: 'emergency', label: 'Emergencia', readOnly: true, permission: 'visits.emergency.read' },
-    { id: 'operating_room', label: 'Quirofano', readOnly: true, permission: 'visits.operating_room.read' },
-    { id: 'hospitalization', label: 'Hospitalización', readOnly: true, permission: 'visits.hospitalization.read' }
+    { id: 'main', label: 'General', readOnly: false, permission: 'inventory.main.read' },
+    { id: 'outpatient', label: 'Consulta externa', readOnly: true, permission: 'inventory.outpatient.read' },
+    { id: 'emergency', label: 'Emergencia', readOnly: true, permission: 'inventory.emergency.read' },
+    { id: 'operating_room', label: 'Quirofano', readOnly: true, permission: 'inventory.operating_room.read' },
+    { id: 'hospitalization', label: 'Hospitalización', readOnly: true, permission: 'inventory.hospitalization.read' }
   ]
   public inventoryTabs = computed(() => this.allInventoryTabs.filter(
     (tab) => !tab.permission || this.authService.hasPermission(tab.permission)
@@ -89,7 +95,14 @@ export class InventoryPageComponent implements OnInit {
   }
 
   ngOnInit(): void {
-    this.selectTab(this.inventoryTabs()[0])
+    const firstTab = this.inventoryTabs()[0]
+    if (firstTab) this.selectTab(firstTab)
+    else {
+      this.showCreateButton = false
+      this.showTransferOpt = false
+      this.enableEdit = false
+      this.subHeaderText = 'No tiene ubicaciones de inventario autorizadas.'
+    }
   }
 
   public selectTab(tab: InventoryTab) {
@@ -102,7 +115,7 @@ export class InventoryPageComponent implements OnInit {
     this.disableCreateButton = isReadOnly
     this.showTransferOpt = !isReadOnly
     this.enableEdit = !isReadOnly
-    this.enableDelete = false
+    this.enableDelete = !isReadOnly
 
     this.currentPage = 1
     this.offset = 0
@@ -125,6 +138,7 @@ export class InventoryPageComponent implements OnInit {
   }
 
   public getInventoryItems( term?: string ) {
+    if (!this.inventoryTabs().some(tab => tab.id === this.subinventoryId)) return
     const search = (term ?? this.searchTerm).trim()
     
     this.invService.getInventoryItems({
@@ -173,7 +187,38 @@ export class InventoryPageComponent implements OnInit {
     this.getInventoryItems()
   }
 
-  public handleDeleteItem() {
-    if ( !this.enableDelete || !this.canUpdateInventory() ) return
+  public async handleDeleteItem(item: Article) {
+    if (!this.enableDelete || !this.canDeleteInventory() || this.deletingItem) return
+    this.deletingItem = true
+    try {
+      const result = await Swal.fire({
+        title: 'Eliminar producto',
+        text: `Se eliminará "${item.prodName}" (${item.id}) del catálogo. Solo se permite sin existencias ni insumos vinculados a atenciones. El historial de movimientos se conserva.`,
+        icon: 'warning', showCancelButton: true, confirmButtonText: 'Eliminar',
+        cancelButtonText: 'Cancelar', confirmButtonColor: '#dc2626', focusCancel: true
+      })
+      if (!result.isConfirmed || !this.enableDelete || !this.canDeleteInventory()) {
+        this.deletingItem = false
+        return
+      }
+      this.invService.deleteArticle(item.id).subscribe({
+        next: () => {
+          this.deletingItem = false
+          if (this.bodyContent.length === 1 && this.currentPage > 1) {
+            this.currentPage--
+            this.offset = (this.currentPage - 1) * this.limit
+          }
+          this.getInventoryItems()
+          Swal.fire('Producto eliminado', 'El producto se retiró del catálogo.', 'success')
+        },
+        error: error => {
+          this.deletingItem = false
+          Swal.fire('No se pudo eliminar', error, 'error')
+        }
+      })
+    } catch {
+      this.deletingItem = false
+      Swal.fire('Error', 'No se pudo eliminar el producto.', 'error')
+    }
   }
 }

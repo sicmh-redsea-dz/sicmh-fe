@@ -1,3 +1,4 @@
+import { PasswordToggleComponent } from '../shared/components/password-toggle/password-toggle.component';
 import { NgModule } from '@angular/core';
 import { CommonModule } from '@angular/common';
 
@@ -21,6 +22,7 @@ import { ResetPasswordPageComponent } from './pages/reset-password-page/reset-pa
     ResetPasswordPageComponent,
   ],
   imports: [
+    PasswordToggleComponent,
     CommonModule,
     AuthRoutingModule,
     ReactiveFormsModule

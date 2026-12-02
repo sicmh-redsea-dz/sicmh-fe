@@ -1,0 +1,29 @@
+/* Specialty templates: compact measurements, short answers and room for narratives. */
+.specialty-section {
+  margin-top: 1.25rem;
+  padding: 1.25rem;
+  border: 1px solid var(--border-color);
+  border-radius: 1rem;
+  background: var(--surface);
+}
+.specialty-section .fancy-divider { justify-content: flex-start; font-weight: 600; font-size: .9rem; }
+.specialty-section .specialty-fields { grid-template-columns: repeat(12, minmax(0, 1fr)); align-items: start; gap: 1rem 1.25rem; }
+.specialty-field { grid-column: span 6; gap: .45rem; }
+.specialty-field.specialty-field-compact { grid-column: span 3; }
+.specialty-field.specialty-field-wide { grid-column: span 12; }
+.specialty-field label { margin: 0; font-weight: 500; line-height: 1.4; }
+.specialty-field input:not([type="checkbox"]), .specialty-field textarea {
+  width: 100%; box-sizing: border-box; border: 1px solid var(--border-color);
+  padding: .65rem .8rem; border-radius: var(--radius-sm); font: inherit; font-size: .85rem;
+}
+.specialty-field input:not([type="checkbox"]) { min-height: 2.7rem; }
+.specialty-field textarea { min-height: 6rem; resize: vertical; }
+.specialty-field input[type="checkbox"] { width: 1.2rem; height: 1.2rem; accent-color: var(--secondary-color); }
+.specialty-field small { color: var(--text-muted); font-size: .72rem; line-height: 1.5; }
+@media (max-width: 900px) {
+  .specialty-field.specialty-field-compact { grid-column: span 6; }
+}
+@media (max-width: 600px) {
+  .specialty-section { padding: 1rem; }
+  .specialty-field, .specialty-field.specialty-field-compact { grid-column: span 12; }
+}

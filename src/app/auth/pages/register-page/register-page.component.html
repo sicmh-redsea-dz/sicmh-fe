@@ -59,11 +59,12 @@
 
     <div class="wrap-input" [class.invalid]="myForm.get('password')?.touched && myForm.get('password')?.invalid">
         <span class="label-input">Contraseña</span>
-        <input class="input"
-               type="password"
+        <div class="password-field"><input id="register-page-passwordInput1" #passwordInput1 class="input"
+               type="password" autocomplete="new-password"
                formControlName="password"
                placeholder="Ingrese su contraseña">
         <span class="focus-input"></span>
+        <app-password-toggle [input]="passwordInput1"></app-password-toggle></div>
         <small class="error-text" *ngIf="myForm.get('password')?.touched && myForm.get('password')?.errors?.['required']">
           Este campo es obligatorio.
         </small>

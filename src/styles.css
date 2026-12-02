@@ -279,3 +279,7 @@ button:hover {
 }
 
 [data-autocomplete-option]:focus { outline: 2px solid #2563eb; outline-offset: -2px; background-color: #dbeafe; color: #172554; }
+
+/* Keep password visibility controls beside their input. */
+.password-field { position: relative; width: 100%; }
+.password-field > input { width: 100%; box-sizing: border-box; padding-right: 48px !important; }
