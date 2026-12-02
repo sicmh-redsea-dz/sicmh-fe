@@ -74,6 +74,8 @@ export interface History {
 }
 
 export interface Visit {
+    clinicalProfileSnapshot?: { data: import('../components/clinical-profile/clinical-profile.component').ClinicalProfileData; version: number; reviewedAt: string; reviewedBy: string } | null
+    patientBirthDate?: string | null
     ageBasedOnWeight:   string | null
     bloodPressure:      string
     BMI:                string | null
@@ -121,6 +123,7 @@ export interface PrescriptionContext {
     doctorId: string
     doctorUserId: string | null
     doctorName: string
+    doctorTitle: string
     doctorSpecialty: string | null
     doctorPosition: string | null
     doctorPhone: string | null

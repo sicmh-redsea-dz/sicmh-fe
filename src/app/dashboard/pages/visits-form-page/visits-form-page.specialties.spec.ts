@@ -18,18 +18,19 @@ describe('Especialidades en consulta externa', () => {
   }
 
   beforeEach(() => {
-    visits = jasmine.createSpyObj<VisitsService>('VisitsService', ['createVisit', 'editVisit', 'getDoctorSpecialties'])
+    visits = jasmine.createSpyObj<VisitsService>('VisitsService', ['createVisit', 'editVisit', 'getDoctorSpecialties', 'searchDoctors'])
     Object.defineProperty(visits, 'selectedVisit', { value: signal(null) })
     Object.defineProperty(visits, 'listOfStockItems', { value: signal(null) })
     visits.createVisit.and.returnValue(NEVER)
     visits.editVisit.and.returnValue(NEVER)
     visits.getDoctorSpecialties.and.returnValue(of([]))
+    visits.searchDoctors.and.returnValue(of([]))
     TestBed.configureTestingModule({
       declarations: [VisitsFormPageComponent],
       providers: [
         FormBuilder,
         { provide: VisitsService, useValue: visits },
-        { provide: AuthService, useValue: { hasPermission: () => false } },
+        { provide: AuthService, useValue: { hasPermission: () => false, currentUser: () => null } },
         { provide: Router, useValue: {} },
         { provide: ActivatedRoute, useValue: { paramMap: of(convertToParamMap({})), url: of([{ path: 'new-visit' }]) } }
       ]

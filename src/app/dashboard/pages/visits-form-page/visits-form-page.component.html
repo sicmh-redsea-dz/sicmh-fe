@@ -11,6 +11,11 @@
     <p class="subtle-text" *ngIf="caller !== 'nv' ">{{idTag}}</p>
   </div>
 
+  <div *ngIf="draft?.hasPendingChanges" class="draft-status" role="status" aria-live="polite">
+    <p>{{ draft?.status }}</p>
+    <small>Borrador local por 24 h. Pulsa Guardar para confirmar. Si recargas, vuelve a adjuntar archivos y consentimientos.</small>
+  </div>
+
   <form class="medical-form" 
         autocomplete="off"
         [formGroup]="visitForm"
@@ -23,7 +28,7 @@
 
     <div class="input-row">
       <div class="input-group date-group">
-        <label>Date</label>
+        <label>Fecha</label>
         <input type="date" 
               formControlName="date"/>
         <small class="error-text" *ngIf="visitForm.get('date')?.touched && visitForm.get('date')?.hasError('required')">
@@ -31,46 +36,45 @@
         </small>
       </div>
 
-      <div class="input-group" style="position: relative;">
+      <div class="input-group name-group" style="position: relative;" appAutocompleteKeyboard (autocompleteLeave)="handleDocBlur()">
         <label class="required">Doctor</label>
         <div class="autocomplete-wrapper">
           <input 
             type="text"
             placeholder="Buscar doctor..."
             [formControl]="doctorSearchControl"
-            [readOnly]="!!savedSpecialty || specialtyHasEnteredAnswers || isSaving"
-            [value]="selectedDoctor?.name || ''"
-            (focus)="showDocDropdown = true"
-            (blur)="handleDocBlur()" 
+            [readOnly]="doctorSelectionLocked"
+            (focus)="handleDocFocus()"
           />
           <div *ngIf="isDocLoading" class="loader"></div>
         </div>
-        <ul class="dropdown-list" *ngIf="showDocDropdown && !savedSpecialty && !specialtyHasEnteredAnswers && searchDocResults.length > 0">
-          <li *ngFor="let doctor of searchDocResults; trackBy: trackById" (mousedown)="selectDoctor(doctor)">
+        <ul class="dropdown-list" role="listbox" *ngIf="showDocDropdown && !doctorSelectionLocked && searchDocResults.length > 0">
+          <li *ngFor="let doctor of searchDocResults; trackBy: trackById" (mousedown)="$event.preventDefault()" (click)="selectDoctor(doctor)" data-autocomplete-option tabindex="-1" role="option">
             {{ doctor.name }}
           </li>
         </ul>
+        <small class="error-text" *ngIf="doctorSearchError">
+          {{ doctorSearchError }} Intenta nuevamente.
+        </small>
         <small class="error-text" *ngIf="visitForm.get('doctor')?.touched && visitForm.get('doctor')?.hasError('required')">
           Selecciona un doctor.
         </small>
       </div>
 
-      <div class="input-group" style="position: relative;">
+      <div class="input-group name-group" style="position: relative;" appAutocompleteKeyboard (autocompleteLeave)="handlePatBlur()">
         <label class="required">Paciente</label>
         <div class="autocomplete-wrapper">
           <input 
             type="text"
             placeholder="Buscar paciente..."
             [formControl]="patientSearchControl"
-            [readOnly]="!!savedSpecialty || isSaving"
-            [value]="selectedPatient?.name || ''"
+            [readOnly]="patientSelectionLocked"
             (focus)="showPatDropdown = true"
-            (blur)="handlePatBlur()" 
           />
           <div *ngIf="isPatLoading" class="loader"></div>
         </div>
-        <ul class="dropdown-list" *ngIf="showPatDropdown && !savedSpecialty && searchPatResults.length > 0">
-          <li *ngFor="let patient of searchPatResults; trackBy: trackById" (mousedown)="selectPatient(patient)">
+        <ul class="dropdown-list" role="listbox" *ngIf="showPatDropdown && !patientSelectionLocked && searchPatResults.length > 0">
+          <li *ngFor="let patient of searchPatResults; trackBy: trackById" (mousedown)="$event.preventDefault()" (click)="selectPatient(patient)" data-autocomplete-option tabindex="-1" role="option">
             {{ patient.name }}
           </li>
         </ul>
@@ -81,7 +85,23 @@
           Selecciona un paciente.
         </small>
       </div>
+      <div class="input-group age-group">
+        <label>Edad (a&#241;os)</label>
+        <input type="text" [value]="patientAge ?? ''" readonly aria-label="Edad del paciente en a&#241;os">
+      </div>
     </div>
+
+    <app-clinical-profile *ngIf="caller === 'nv'"
+      [patientId]="visitForm.get('patient')?.value || ''"
+      [recoveryState]="recoveredProfile"
+      (reviewChange)="onProfileReview($event)"
+      (saveBlocked)="profileSaveBlocked = $event; draft?.changed()"></app-clinical-profile>
+
+    <p *ngIf="caller !== 'nv' && selectedVisit()?.clinicalProfileSnapshot as snapshot">
+      Ficha clínica revisada el {{ snapshot.reviewedAt | date:'dd/MM/yyyy HH:mm' }}.
+      Esta atención conserva la versión {{ snapshot.version }}; la ficha vigente se revisará en la próxima consulta.
+      Estado de alergias: {{ snapshot.data.allergyStatus === 'none_known' ? 'Sin alergias conocidas' : snapshot.data.allergyStatus === 'recorded' ? snapshot.data.allergies : 'Información aún no recabada' }}.
+    </p>
 
     <div formGroupName="expediente">
       <div class="fancy-divider">
@@ -91,17 +111,27 @@
       <div formGroupName="standard">
         <div class="textareas-row">
           <div class="textarea-group">
-            <label>Motivo de consulta/ingreso</label>
+            <label>Motivo de consulta y evolución actual</label>
             <textarea 
               formControlName="chiefComplaint"
-              placeholder="Describe el motivo principal de la consulta o ingreso."></textarea>
+              placeholder="Describe el motivo, inicio, duración y evolución de los síntomas."></textarea>
             <small class="error-text" *ngIf="visitForm.get('expediente.standard.chiefComplaint')?.touched && visitForm.get('expediente.standard.chiefComplaint')?.hasError('required')">
               Este campo es obligatorio.
             </small>
           </div>
 
           <div class="textarea-group">
-            <label>Padecimiento actual</label>
+            <label>Exploración física</label>
+            <textarea
+              formControlName="physicalExam"
+              placeholder="Describe hallazgos relevantes de la exploración física."></textarea>
+            <small class="error-text" *ngIf="visitForm.get('expediente.standard.physicalExam')?.touched && visitForm.get('expediente.standard.physicalExam')?.hasError('required')">
+              Este campo es obligatorio.
+            </small>
+          </div>
+
+          <div class="textarea-group" *ngIf="caller !== 'nv' && visitForm.get('expediente.standard.currentIllness')?.value">
+            <label>Padecimiento actual (registro anterior)</label>
             <textarea 
               formControlName="currentIllness"
               placeholder="Resume el padecimiento actual del paciente."></textarea>
@@ -111,21 +141,14 @@
           </div>
         </div>
 
-        <div class="textarea-full">
-          <label>Exploración física</label>
-          <textarea 
-            formControlName="physicalExam"
-            placeholder="Describe hallazgos relevantes de la exploración física."></textarea>
-          <small class="error-text" *ngIf="visitForm.get('expediente.standard.physicalExam')?.touched && visitForm.get('expediente.standard.physicalExam')?.hasError('required')">
-            Este campo es obligatorio.
-          </small>
-        </div>
-
+        <details *ngIf="caller !== 'nv'">
+          <summary>Alergias y medicamentos documentados en esta atención</summary>
         <div class="textareas-row">
           <div class="textarea-group">
             <label>Alergias</label>
             <textarea
               formControlName="allergies"
+              [readonly]="!!selectedVisit()?.clinicalProfileSnapshot"
               placeholder="Alergias conocidas del paciente."></textarea>
             <small class="error-text" *ngIf="visitForm.get('expediente.standard.allergies')?.touched && visitForm.get('expediente.standard.allergies')?.hasError('required')">
               Este campo es obligatorio.
@@ -136,12 +159,14 @@
             <label>Medicamentos actuales</label>
             <textarea
               formControlName="currentMeds"
+              [readonly]="!!selectedVisit()?.clinicalProfileSnapshot"
               placeholder="Medicamentos que consume actualmente."></textarea>
             <small class="error-text" *ngIf="visitForm.get('expediente.standard.currentMeds')?.touched && visitForm.get('expediente.standard.currentMeds')?.hasError('required')">
               Este campo es obligatorio.
             </small>
           </div>
         </div>
+        </details>
       </div>
     </div>
 
@@ -150,7 +175,6 @@
     </div>
 
     <div class="input-columns">
-      <!-- Columna izquierda (75%) -->
       <div class="left-column">
         <div class="number-input-group">
           <label>Presion</label>
@@ -244,43 +268,10 @@
         </div>
       </div>
 
-      <div class="divider-vertical"></div>
-      <!-- Columna derecha (25%) -->
-      <div class="right-column">
-        <div class="calculated-input-group">
-          <label>IMC</label>
-          <input class="calculated-input"
-                type="text" 
-                formControlName="BMI"
-                placeholder="Ej. 22.86"/>
-        </div>
-
-        <div class="calculated-input-group">
-          <label>% De Grasa</label>
-          <input class="calculated-input"
-                type="text" 
-                formControlName="fatPercentage"
-                placeholder="Ej. 25.8%"/>
-        </div>
-
-        <div class="calculated-input-group">
-          <label>Grasa Visceral</label>
-          <input class="calculated-input" 
-                type="text" 
-                formControlName="visceralFat"
-                placeholder="Ej. 1.07"/>
-        </div>
-
-        <div class="calculated-input-group">
-          <label>Edad Metabólica</label>
-          <input class="calculated-input" 
-                type="text" 
-                formControlName="ageAccordingToWeight"
-                placeholder="Ej. 32"/>
-        </div>
-      </div>
     </div>
 
+    <details *ngIf="caller !== 'nv'">
+      <summary>Antecedentes documentados en esta atención</summary>
     <div class="fancy-divider">
       <span>Antecedentes</span>
     </div>
@@ -290,6 +281,7 @@
         <label>Patologicos</label>
         <textarea
           formControlName="pathologicalHst"
+          [readonly]="!!selectedVisit()?.clinicalProfileSnapshot"
           placeholder="Escribe aquí el antecedente patológico del paciente."></textarea>
         <small class="error-text" *ngIf="visitForm.get('pathologicalHst')?.touched && visitForm.get('pathologicalHst')?.hasError('required')">
           Este campo es obligatorio.
@@ -300,6 +292,7 @@
         <label>Familiares</label>
         <textarea
           formControlName="familyHst"
+          [readonly]="!!selectedVisit()?.clinicalProfileSnapshot"
           placeholder="Escribe aquí el antecedente familiar del paciente."></textarea>
         <small class="error-text" *ngIf="visitForm.get('familyHst')?.touched && visitForm.get('familyHst')?.hasError('required')">
           Este campo es obligatorio.
@@ -312,6 +305,7 @@
         <label>Quirurgicos</label>
         <textarea
           formControlName="surgicalHst"
+          [readonly]="!!selectedVisit()?.clinicalProfileSnapshot"
           placeholder="Escribe aquí el antecedente quirúrgico del paciente."></textarea>
         <small class="error-text" *ngIf="visitForm.get('surgicalHst')?.touched && visitForm.get('surgicalHst')?.hasError('required')">
           Este campo es obligatorio.
@@ -322,12 +316,15 @@
         <label>Habitos</label>
         <textarea
           formControlName="backgroundHst"
+          [readonly]="!!selectedVisit()?.clinicalProfileSnapshot"
           placeholder="Escribe aquí el antecedente por habitos del paciente."></textarea>
         <small class="error-text" *ngIf="visitForm.get('backgroundHst')?.touched && visitForm.get('backgroundHst')?.hasError('required')">
           Este campo es obligatorio.
         </small>
       </div>
     </div>
+
+    </details>
 
     <app-consent-manager
       #consentManager
@@ -351,7 +348,7 @@
           Este campo es obligatorio.
         </small>
       </div>
-    
+
       <div class="textarea-group">
         <label>Tratamiento</label>
         <textarea formControlName="treatment"
@@ -361,7 +358,7 @@
         </small>
       </div>
     </div>
-    
+
     @if (canManageInventory()) {
       <div class="fancy-divider">
         <span>Inventario</span>
@@ -369,13 +366,11 @@
 
       <div class="inventory-block">
         <div class="form-group">
-          <label>Inventario</label>
-          <select name="stock" (change)="handleChange($event)">
-            <option value="">Selecciona un elemento</option>
-            @for( s of listOfStockItems(); track $index ) {
-              <option [value]="s.id">{{s.productName}}</option>
-            }
-          </select>
+          <app-inventory-picker
+            [items]="listOfStockItems()"
+            [selectedItems]="selectedStockItems"
+            (itemAdded)="addInventoryItem($event)"
+          ></app-inventory-picker>
           @if(selectedStockItems.length > 0) {
             <ul class="list">
               @for(ss of selectedStockItems; track $index) {
@@ -419,12 +414,15 @@
         </div>
 
         <div class="textarea-group">
-          <label>Referencias/Interconsultas</label>
+          <button type="button" (click)="showReferral = !showReferral">{{ showReferral ? 'Ocultar referencia' : 'Agregar referencia a especialista' }}</button>
+          <div *ngIf="showReferral">
+          <label>Referencia a especialista (opcional)</label>
           <textarea formControlName="referrals"
-                    placeholder="Referencias o interconsultas sugeridas."></textarea>
+                    placeholder="Especialista o centro de destino, motivo y prioridad de la referencia."></textarea>
           <small class="error-text" *ngIf="visitForm.get('expediente.module.referrals')?.touched && visitForm.get('expediente.module.referrals')?.hasError('required')">
             Este campo es obligatorio.
           </small>
+          </div>
         </div>
       </div>
     </div>
@@ -475,7 +473,7 @@
       <button class="secondary-btn" type="button" [routerLink]="['/dashboard', 'visits']">
         Regresar
       </button>
-      <button class="submit-btn" [disabled]="visitForm.invalid || specialtyFields.invalid || isSaving || loadingVisit || !!visitLoadError" type="submit">
+      <button class="submit-btn" [disabled]="visitForm.invalid || specialtyFields.invalid || isSaving || loadingVisit || !!visitLoadError || (caller === 'nv' && profileSaveBlocked)" type="submit">
         <i class="fa-solid fa-spinner fa-spin" *ngIf="isSaving"></i>
         {{ isSaving ? 'Guardando...' : actionButtonText }}
       </button>

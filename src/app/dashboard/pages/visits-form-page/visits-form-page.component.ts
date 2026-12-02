@@ -1,9 +1,14 @@
+import { FormDraftService } from '../../../shared/services/form-draft.service';
+import { FormDraft } from '../../../shared/services/form-draft';
+import { ageInYears } from '../../../shared/utils/age-in-years';
+import { ClinicalProfileComponent, ClinicalProfileReview } from '../../components/clinical-profile/clinical-profile.component'
+import { doctorSuggestions } from '../../helpers/visits-form/doctor-autocomplete'
 import Swal from 'sweetalert2';
 import { ActivatedRoute, Router } from '@angular/router';
 import { Component, computed, DestroyRef, inject, OnInit, ViewChild } from '@angular/core';
 import { FormArray, FormBuilder, FormControl, FormGroup, Validators } from '@angular/forms';
 
-import { catchError, debounceTime, distinctUntilChanged, filter, map, of, switchMap, tap } from 'rxjs';
+import { catchError, debounceTime, distinctUntilChanged, filter, map, merge, of, Subject, Subscription, switchMap, tap } from 'rxjs';
 import { Doctor, FormVisit } from '../../interface/visits-response.interface';
 import { VisitsService } from '../../services/visits-service/visits.service';
 import { formatIncomingData, formatNewDate } from '../../../shared/utils/date-formatters';
@@ -26,12 +31,47 @@ const CONSULTA_SUBINVENTORY_ID = '1'
 @Component({
   selector: 'app-visits-form-page',
   templateUrl: './visits-form-page.component.html',
-  styleUrl: './visits-form-page.component.css'
+  styleUrls: ['./visits-form-page.component.css', '../../styles/clinical-form-theme.css']
 })
 export class VisitsFormPageComponent implements OnInit {
+  @ViewChild(ClinicalProfileComponent) clinicalProfile?: ClinicalProfileComponent
+  public recoveredProfile: any = null
+  public onProfileReview(value: ClinicalProfileReview | null) {
+    this.profileReview = value
+    this.draft?.changed()
+  }
+  public profileReview: ClinicalProfileReview | null = null
+  public profileSaveBlocked = false
+  public showReferral = false
   public trackById = trackById
   @ViewChild('attachmentList') attachmentList?: AttachmentListComponent
   @ViewChild('consentManager') consentManager?: ConsentManagerComponent
+
+  public draft?: FormDraft
+  private draftService = inject(FormDraftService)
+  private saveCheckpoint?: string
+  private visitRequest?: Subscription
+  private startDraft(id: string | null = null) {
+    this.draft?.dispose()
+    this.draft = this.draftService.open({
+      scope: `visit:${'visits'}:${id ?? 'new'}`,
+      changes: this.visitForm.valueChanges,
+      snapshot: () => ({ form: this.visitForm.getRawValue(), selectedPatient: this.selectedPatient,
+        selectedDoctor: this.selectedDoctor, doctorSearch: this.doctorSearchControl.value,
+        patientSearch: this.patientSearchControl.value, selectedStockItems: this.selectedStockItems, clinicalProfile: this.clinicalProfile?.draftState ?? this.recoveredProfile }),
+      restore: data => {
+        if (!data?.form) return
+        this.visitForm.patchValue(data.form, { emitEvent: false })
+        this.selectedPatient = data.selectedPatient ?? null; this.selectedDoctor = data.selectedDoctor ?? null
+        this.doctorSearchControl.setValue(data.doctorSearch || '', { emitEvent: false })
+        this.patientSearchControl.setValue(data.patientSearch || '', { emitEvent: false })
+        this.selectedStockItems = data.selectedStockItems ?? []
+        this.loadDataOfStockArray()
+        this.recoveredProfile = data.clinicalProfile ?? null
+        this.showReferral = !!data.form.expediente?.module?.referrals
+      }, destroyRef: this.destroyRef,
+    })
+  }
 
   public title = ''
   public subtitle = ''
@@ -140,11 +180,14 @@ export class VisitsFormPageComponent implements OnInit {
     stockItems    : this.fb.array([])
   })
 
-  public doctorSearchControl = new FormControl(this.caller !== 'nv' ? String(this.selectedVisit()?.docName) : '')
+  public doctorSearchControl = new FormControl('')
   public patientSearchControl = new FormControl(this.caller !== 'nv' ? String(this.selectedVisit()?.patientName) : '')
 
   public selectedDoctor: Doctor | null = null
   public selectedPatient: ShortPatient | null = null
+  public get patientAge(): number | null {
+    return ageInYears(this.selectedPatient?.birthDate)
+  }
 
   public searchDocResults: Doctor[] = []
   public searchPatResults: ShortPatient[] = []
@@ -153,6 +196,9 @@ export class VisitsFormPageComponent implements OnInit {
   public isPatLoading: boolean = false
   public patientSearchError = ''
 
+  private readonly doctorFocus = new Subject<string>()
+  private doctorFocused = false
+  public doctorSearchError = ''
   public showDocDropdown: boolean = false
   public showPatDropdown: boolean = false
 
@@ -178,46 +224,35 @@ export class VisitsFormPageComponent implements OnInit {
         })
     }
 
-    this.doctorSearchControl.valueChanges.pipe(
-      debounceTime( 250 ),
-      distinctUntilChanged(),
-      filter((term): term is string => term !== null),
-      filter((term) => term === this.doctorSearchControl.value &&
-        !(this.selectedDoctor?.name === term && this.visitForm.get('doctor')?.value === this.selectedDoctor.id)),
-      tap(( term ) => {
-        const cleanTerm = term.trim() || ''
-        this.visitForm.get('doctor')?.setValue('')
+    doctorSuggestions(merge(
+      this.doctorSearchControl.valueChanges.pipe(tap(() => {
+        this.selectedDoctor = null
         if (!this.savedSpecialty) this.selectSpecialty('')
-        if ( cleanTerm.length < 2 ) {
-          this.searchDocResults = []
-          this.showDocDropdown = false
-          this.isDocLoading = false
-          return
-        }
-        this.isDocLoading = true
-      }),
-      switchMap(( term: string ) => term.trim().length < 2
-        ? of([])
-        : this.visitsService.searchDoctors( term.trim() )),
-      takeUntilDestroyed(this.destroyRef)
-    ).subscribe({
-      next: ( results ) => {
+        this.visitForm.get('doctor')?.setValue('')
+      })),
+      this.doctorFocus,
+    ), (term) => this.visitsService.searchDoctors(term))
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(({ results, loading, error }) => {
         this.searchDocResults = results
-        this.isDocLoading = false
-      },
-      error: () => {
-        this.isDocLoading = false
-      }
-    })
+        this.isDocLoading = loading
+        this.doctorSearchError = error
+        this.showDocDropdown = this.doctorFocused
+      })
 
     this.patientSearchControl.valueChanges.pipe(
+      tap(() => {
+        this.selectedPatient = null
+        this.profileReview = null
+        this.profileSaveBlocked = false
+        this.visitForm.get('patient')?.setValue('')
+      }),
       debounceTime( 250 ),
       distinctUntilChanged(),
       filter((term): term is string => term !== null),
       tap(( term ) => {
         const cleanTerm = term.trim() || ''
         this.patientSearchError = ''
-        this.visitForm.get('patient')?.setValue('')
         if ( cleanTerm.length < 2 ) {
           this.searchPatResults = []
           this.showPatDropdown = false
@@ -245,6 +280,8 @@ export class VisitsFormPageComponent implements OnInit {
     this.route.paramMap
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe( params => {
+        this.visitRequest?.unsubscribe()
+        this.draft?.dispose(); this.draft = undefined
         const id = params.get('id')
         if ( !id ) return
         this.handleSelectedVisit( id )
@@ -261,6 +298,8 @@ export class VisitsFormPageComponent implements OnInit {
           this.title = 'Registro de consulta externa'
           this.subtitle = 'Agrega los detalles de la consulta externa.'
           this.actionButtonText = 'Guardar'
+          this.loadingVisit = false
+          this.visitLoadError = ''
           this.visitForm.reset();
           this.savedSpecialty = null
           this.selectSpecialty('')
@@ -269,6 +308,7 @@ export class VisitsFormPageComponent implements OnInit {
           this.selectedStockItems = []
           this.stockItemsArray.clear()
           this.visitForm.get('date')?.setValue(formatNewDate(new Date()))
+          this.startDraft()
         } else {
           this.caller = 'ev'
           this.title = 'Editar consulta externa'
@@ -291,8 +331,19 @@ export class VisitsFormPageComponent implements OnInit {
       }
     }
 
+  public get doctorSelectionLocked(): boolean {
+    return !!this.savedSpecialty || this.specialtyHasEnteredAnswers || this.isSaving || this.loadingVisit
+  }
+
+  public get patientSelectionLocked(): boolean {
+    return !!this.savedSpecialty || this.isSaving || this.loadingVisit ||
+      (this.caller !== 'nv' && !!this.selectedVisit()?.clinicalProfileSnapshot)
+  }
+
   public selectDoctor( doctor: Doctor ) {
-    if (this.savedSpecialty || this.specialtyHasEnteredAnswers || this.isSaving || this.loadingVisit) return
+    if (this.doctorSelectionLocked) return
+    this.doctorFocused = false
+    if (this.visitForm.get('doctor')?.value !== doctor.id) this.selectSpecialty('')
     this.selectedDoctor = doctor
     this.doctorSearchControl.setValue( doctor.name, { emitEvent: false })
     this.visitForm.get('doctor')?.setValue( doctor.id )
@@ -300,15 +351,27 @@ export class VisitsFormPageComponent implements OnInit {
   }
 
   public selectPatient( patient: ShortPatient ) {
-    if (this.savedSpecialty || this.isSaving || this.loadingVisit) return
+    if (this.patientSelectionLocked) return
+    this.profileReview = null
+    this.profileSaveBlocked = false
     this.selectedPatient = patient
     this.patientSearchControl.setValue( patient.name, { emitEvent: false })
     this.visitForm.get('patient')?.setValue( patient.id )
     this.showPatDropdown = false
   }
 
+  public handleDocFocus() {
+    if (this.doctorSelectionLocked) return
+    this.doctorFocused = true
+    this.showDocDropdown = true
+    this.doctorFocus.next(this.doctorSearchControl.value ?? '')
+  }
+
   public handleDocBlur() {
-    setTimeout(() => this.showDocDropdown = false, 200)
+    this.doctorFocused = false
+    setTimeout(() => {
+      if (!this.doctorFocused) this.showDocDropdown = false
+    }, 200)
   }
 
   public handlePatBlur() {
@@ -340,22 +403,10 @@ export class VisitsFormPageComponent implements OnInit {
     }
   }
 
-  public handleChange(event: any) {
-    const { target } = event
-    const value = target.value
-    const stockItems = this.listOfStockItems() ?? []
+  public addInventoryItem(item: Stock) {
+    if (this.selectedStockItems.some((selected) => selected.id === item.id)) return
+    this.selectedStockItems = [...this.selectedStockItems, { ...item, currentQuantity: 1 }]
     this.stockItemsArray.markAsTouched()
-    if (this.selectedStockItems.length === 0){
-      const existingItem = stockItems.find((item: any) => item.id === value);
-      if( existingItem ) this.selectedStockItems.push({...existingItem, currentQuantity: 1});
-    }
-    else {
-      const existingItem = this.selectedStockItems.find((item: any) => item.id === value);
-      if (!existingItem) {
-        const matched = stockItems.find((item: any) => item.id === value)
-        if ( matched ) this.selectedStockItems.push({...matched, currentQuantity: 1})
-      }
-    }
     this.loadDataOfStockArray()
   }
 
@@ -379,20 +430,25 @@ export class VisitsFormPageComponent implements OnInit {
 
   public onHandleSubmit() {
     if (this.isSaving || this.loadingVisit || this.visitLoadError) return
+    if (this.caller === 'nv' && this.profileSaveBlocked) return
     if (this.visitForm.invalid || this.specialtyFields.invalid) {
       this.visitForm.markAllAsTouched()
       this.specialtyFields.markAllAsTouched()
       return
     }
+    this.saveCheckpoint = this.draft?.checkpoint()
     const visit = this.visitForm.value as FormVisitWithStock
     const specialty = this.specialtyPayload()
     if (specialty !== undefined) visit.specialty = specialty
+    if (this.caller === 'nv' && this.profileReview) visit.clinicalProfileReview = this.profileReview
+    if (!this.canManageInventory()) delete visit.stockItems
     this.caller === 'nv'
     ? this.handleCreateVisit( visit )
     : this.handleEditVisit( visit )
   }
 
   public handleCreateVisit(visit: FormVisitWithStock) {
+    const submittedDraft = this.draft
     this.isSaving = true
     this.visitsService.createVisit( visit, 'visits' )
       .subscribe({
@@ -402,6 +458,8 @@ export class VisitsFormPageComponent implements OnInit {
             Swal.fire('Error', 'La visita se guardó sin devolver un identificador válido.', 'error')
             return
           }
+          submittedDraft?.committed()
+          submittedDraft?.dispose()
           this.uploadPendingAttachments(visit.patient, visitId, () => {
             this.finalizePendingConsents(visitId, () => {
               Swal.fire('Success', 'New visit added!', 'success')
@@ -441,14 +499,17 @@ export class VisitsFormPageComponent implements OnInit {
   }
 
   public handleSelectedVisit( id: string ) {
+    this.visitRequest?.unsubscribe()
     this.loadingVisit = true
     this.visitLoadError = ''
-    this.visitsService.getVisit( id )
+    this.visitRequest = this.visitsService.getVisit( id )
+      .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: () => {
           this.loadingVisit = false
           const visit = this.selectedVisit()
-          if ( !visit ) return
+          if ( !visit || this.route.snapshot.paramMap.get('id') !== id ) return
+          this.selectedPatient = { id: visit.patientId, name: visit.patientName, birthDate: visit.patientBirthDate }
 
           this.savedSpecialty = visit.specialty ?? null
           this.selectSpecialty(this.savedSpecialty?.code ?? '')
@@ -479,6 +540,7 @@ export class VisitsFormPageComponent implements OnInit {
           if (visit.expediente) {
             this.visitForm.get('expediente')?.patchValue(visit.expediente)
           }
+          this.showReferral = !!visit.expediente?.module?.referrals
 
           this.initializeAutocompleteValues()
 
@@ -501,6 +563,7 @@ export class VisitsFormPageComponent implements OnInit {
               this.loadDataOfStockArray()
             }
           }
+          this.startDraft(id)
         },
         error: ( err ) => {
           this.loadingVisit = false
@@ -511,15 +574,23 @@ export class VisitsFormPageComponent implements OnInit {
   }
 
   public handleEditVisit( visit: FormVisitWithStock ) {
+    const submittedDraft = this.draft
+    const checkpoint = this.saveCheckpoint
     visit.date = (visit.date || formatNewDate(new Date())).split('T')[0]
     const payload = { ...visit, origin: 'visits' }
+    const id = this.selectedVisit()!.id
     this.isSaving = true
-    this.visitsService.editVisit(this.selectedVisit()?.id!, payload )
+    this.visitsService.editVisit(id, payload )
       .subscribe({
         next: ( visit ) => {
           if( visit ) {
             this.isSaving = false
-            this.handleSelectedVisit(this.selectedVisit()!.id)
+            submittedDraft?.committed(checkpoint)
+            if (payload.specialty !== undefined && this.route.snapshot.paramMap.get('id') === id) {
+              this.draft?.dispose()
+              this.draft = undefined
+              this.handleSelectedVisit(id)
+            }
             Swal.fire('Success', 'New visit edited!', 'success')
           } else {
             this.isSaving = false

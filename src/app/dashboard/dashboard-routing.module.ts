@@ -1,3 +1,4 @@
+import { AppointmentsPageComponent } from './pages/appointments-page/appointments-page.component'
 import { NgModule } from '@angular/core';
 import { RouterModule, Routes } from '@angular/router';
 import { DashboardLayoutComponent } from './layouts/dashboard-layout/dashboard-layout.component';
@@ -29,6 +30,12 @@ const routes: Routes = [
     component: DashboardLayoutComponent,
     children: [
       { 
+        path: 'appointments',
+        component: AppointmentsPageComponent,
+        canActivate: [permissionsGuard],
+        data: { permissions: ['schedule.read'] }
+      },
+      {
         path: 'main', 
         component: DashboardPageComponent,
         canActivate: [permissionsGuard],
@@ -82,9 +89,9 @@ const routes: Routes = [
             data: {
               permissions: ['visits.operating_room.update'],
               origin: 'oroom',
-              stockSearchId: 3,
+              stockSearchId: 'operating_room',
               includeSubinventoryInPayload: false,
-              payloadSubinventoryId: 3,
+              payloadSubinventoryId: 'operating_room',
               titleNew: 'Registro de quirofano',
               subtitleNew: 'Agrega los detalles de quirofano.',
               titleEdit: 'Editar quirofano',
@@ -98,9 +105,9 @@ const routes: Routes = [
             data: {
               permissions: ['visits.operating_room.update'],
               origin: 'oroom',
-              stockSearchId: 3,
+              stockSearchId: 'operating_room',
               includeSubinventoryInPayload: false,
-              payloadSubinventoryId: 3,
+              payloadSubinventoryId: 'operating_room',
               titleNew: 'Registro de quirofano',
               subtitleNew: 'Agrega los detalles de quirofano.',
               titleEdit: 'Editar quirofano',
@@ -139,9 +146,9 @@ const routes: Routes = [
             data: {
               permissions: ['visits.hospitalization.update'],
               origin: 'hospitalization',
-              stockSearchId: 4,
+              stockSearchId: 'hospitalization',
               includeSubinventoryInPayload: false,
-              payloadSubinventoryId: 4,
+              payloadSubinventoryId: 'hospitalization',
               titleNew: 'Registro de hospitalización',
               subtitleNew: 'Agrega los detalles de hospitalización.',
               titleEdit: 'Editar hospitalización',
@@ -155,9 +162,9 @@ const routes: Routes = [
             data: {
               permissions: ['visits.hospitalization.update'],
               origin: 'hospitalization',
-              stockSearchId: 4,
+              stockSearchId: 'hospitalization',
               includeSubinventoryInPayload: false,
-              payloadSubinventoryId: 4,
+              payloadSubinventoryId: 'hospitalization',
               titleNew: 'Registro de hospitalización',
               subtitleNew: 'Agrega los detalles de hospitalización.',
               titleEdit: 'Editar hospitalización',
@@ -196,9 +203,9 @@ const routes: Routes = [
             data: {
               permissions: ['visits.emergency.update'],
               origin: 'emergency',
-              stockSearchId: 2,
+              stockSearchId: 'emergency',
               includeSubinventoryInPayload: true,
-              payloadSubinventoryId: 2,
+              payloadSubinventoryId: 'emergency',
               titleNew: 'Registro de emergencia',
               subtitleNew: 'Agrega los detalles de emergencia médica.',
               titleEdit: 'Editar emergencia',
@@ -212,9 +219,9 @@ const routes: Routes = [
             data: {
               permissions: ['visits.emergency.update'],
               origin: 'emergency',
-              stockSearchId: 2,
+              stockSearchId: 'emergency',
               includeSubinventoryInPayload: true,
-              payloadSubinventoryId: 2,
+              payloadSubinventoryId: 'emergency',
               titleNew: 'Registro de emergencia',
               subtitleNew: 'Agrega los detalles de emergencia médica.',
               titleEdit: 'Editar emergencia',

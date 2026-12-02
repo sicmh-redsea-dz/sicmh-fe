@@ -10,6 +10,11 @@
     </div>
   </div>
 
+  <div *ngIf="draft" class="draft-status" role="status" aria-live="polite">
+    <p>{{ draft.status }}</p>
+    <small>El borrador se recupera en esta pestaña durante 24 horas. Usa Guardar para confirmar. Los archivos y consentimientos pendientes deben adjuntarse nuevamente si recargas.</small>
+  </div>
+
   <form class="patient-form"
         autocomplete="off"
         [formGroup]="patientForm"
@@ -31,11 +36,17 @@
           <label class="required">Número de identificación</label>
           <input  class=""
                   type="text" 
-                  formControlName="id" 
+                  formControlName="id"
+                  [attr.maxlength]="identificationMaxLength"
+                  [attr.inputmode]="patientForm.controls.identificationType.value === 'pasaporte' ? 'text' : 'numeric'"
+                  aria-describedby="identification-hint identification-error"
+                  [attr.aria-invalid]="patientForm.controls.id.invalid && patientForm.controls.id.touched"
                   placeholder="Número o código alfanumérico">
-           <div class="error-message" *ngIf="patientForm.get('id')?.invalid && (patientForm.get('id')?.touched || patientForm.get('id')?.dirty)">
+          <small id="identification-hint">{{ identificationHint }}</small>
+           <div id="identification-error" role="alert" class="error-message" *ngIf="patientForm.get('id')?.invalid && (patientForm.get('id')?.touched || patientForm.get('id')?.dirty)">
+            <small *ngIf="patientForm.controls.id.errors?.['duplicate']">Esta identificación ya está registrada. Verifica el número o busca al paciente en el listado.</small>
             <small *ngIf="patientForm.get('id')?.errors?.['required']">Este campo es obligatorio.</small>
-            <small *ngIf="patientForm.get('id')?.errors?.['pattern']">Solo se permiten letras y números.</small>
+            <small *ngIf="patientForm.get('id')?.errors?.['pattern']">{{ identificationHint }}</small>
           </div>
         </div>
 
@@ -63,6 +74,7 @@
           </div>
         </div>
 
+        <div class="birth-age-row">
         <div class="form-group">
           <label class="required">Fecha de Nacimiento</label>
           <input  class="" 
@@ -70,6 +82,11 @@
                   formControlName="birthdate">
           <div class="error-message" *ngIf="patientForm.get('birthdate')?.invalid && (patientForm.get('birthdate')?.touched || patientForm.get('birthdate')?.dirty)">
             <small *ngIf="patientForm.get('birthdate')?.errors?.['required']">Este campo es obligatorio.</small>
+          </div>
+        </div>
+          <div class="form-group age-display">
+            <label>Edad</label>
+            <input type="text" [value]="patientAge ?? ''" readonly aria-label="Edad calculada en meses o a&#241;os">
           </div>
         </div>
 
@@ -184,7 +201,7 @@
 
     <button 
       class="submit-btn"
-      [disabled]="patientForm.invalid"
+      [disabled]="patientForm.invalid || isSaving"
       type="submit"
     >
       {{actionButtonText}}

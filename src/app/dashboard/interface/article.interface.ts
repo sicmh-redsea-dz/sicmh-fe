@@ -1,8 +1,10 @@
 export interface Article {
-    id: number
+    id: string
     prodDesc: string,
     prodName: string,
     prodQuantity: number,
     prodUnitPrice: number,
+    prodPurchasePrice?: number | string | null,
+    prodExpirationDate?: string | null,
     prodMinStock: number
 }
