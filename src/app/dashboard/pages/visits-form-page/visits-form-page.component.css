@@ -59,6 +59,17 @@
   gap: 1.5rem;
 }
 
+.specialty-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+  gap: 1rem;
+  margin: 1rem 0;
+}
+
+.visit-fields {
+  display: contents;
+}
+
 .input-row {
   display: flex;
   gap: 1rem;

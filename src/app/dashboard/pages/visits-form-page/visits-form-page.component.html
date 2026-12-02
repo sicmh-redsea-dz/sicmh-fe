@@ -15,6 +15,10 @@
         autocomplete="off"
         [formGroup]="visitForm"
         (ngSubmit)="onHandleSubmit()">
+    <fieldset class="visit-fields" [disabled]="isSaving || loadingVisit">
+    <p *ngIf="visitLoadError" class="error-text">
+      No se pudo cargar la consulta. Vuelve a cargar la página antes de guardar.
+    </p>
     <p class="form-legend">Los campos marcados con <span>*</span> son obligatorios.</p>
 
     <div class="input-row">
@@ -34,13 +38,14 @@
             type="text"
             placeholder="Buscar doctor..."
             [formControl]="doctorSearchControl"
+            [readOnly]="!!savedSpecialty || specialtyHasEnteredAnswers || isSaving"
             [value]="selectedDoctor?.name || ''"
             (focus)="showDocDropdown = true"
             (blur)="handleDocBlur()" 
           />
           <div *ngIf="isDocLoading" class="loader"></div>
         </div>
-        <ul class="dropdown-list" *ngIf="showDocDropdown && searchDocResults.length > 0">
+        <ul class="dropdown-list" *ngIf="showDocDropdown && !savedSpecialty && !specialtyHasEnteredAnswers && searchDocResults.length > 0">
           <li *ngFor="let doctor of searchDocResults; trackBy: trackById" (mousedown)="selectDoctor(doctor)">
             {{ doctor.name }}
           </li>
@@ -57,13 +62,14 @@
             type="text"
             placeholder="Buscar paciente..."
             [formControl]="patientSearchControl"
+            [readOnly]="!!savedSpecialty || isSaving"
             [value]="selectedPatient?.name || ''"
             (focus)="showPatDropdown = true"
             (blur)="handlePatBlur()" 
           />
           <div *ngIf="isPatLoading" class="loader"></div>
         </div>
-        <ul class="dropdown-list" *ngIf="showPatDropdown && searchPatResults.length > 0">
+        <ul class="dropdown-list" *ngIf="showPatDropdown && !savedSpecialty && searchPatResults.length > 0">
           <li *ngFor="let patient of searchPatResults; trackBy: trackById" (mousedown)="selectPatient(patient)">
             {{ patient.name }}
           </li>
@@ -423,6 +429,41 @@
       </div>
     </div>
 
+    <div *ngIf="specialtiesLoading">Cargando especialidades del médico...</div>
+    <div *ngIf="specialtiesError" class="error-text">
+      No se pudieron cargar las especialidades: {{ specialtiesError }}
+      <button type="button" (click)="retrySpecialties()">Reintentar</button>
+    </div>
+    <div *ngIf="specialties.length || savedSpecialty || selectedSpecialty">
+      <div class="fancy-divider"><span>Especialidad médica</span></div>
+      <div class="input-group">
+        <label for="visit-specialty">Especialidad de esta consulta</label>
+        <select id="visit-specialty" [value]="selectedSpecialty?.code || ''" [disabled]="specialtySelectionLocked || isSaving || specialtiesLoading" (change)="selectSpecialty($any($event.target).value)">
+          <option value="">Sin especialidad</option>
+          <option *ngIf="savedSpecialty && !specialtiesLoading" [value]="savedSpecialty.code">{{ savedSpecialty.name }} (registrada)</option>
+          <ng-container *ngFor="let specialty of specialties">
+            <option *ngIf="specialty.code !== savedSpecialty?.code" [value]="specialty.code">{{ specialty.name }}</option>
+          </ng-container>
+        </select>
+      </div>
+      <p *ngIf="specialtyHasSavedAnswers">Para cambiar o retirar la especialidad, borra sus respuestas y guarda la consulta primero.</p>
+      <p *ngIf="!specialtyHasSavedAnswers && specialtyHasEnteredAnswers">Para cambiar de especialidad o médico, borra primero las respuestas ingresadas.</p>
+      <p *ngIf="savedSpecialty">Para cambiar de médico o paciente, primero retira la especialidad y guarda la consulta.</p>
+      <div *ngIf="selectedSpecialty" [formGroup]="specialtyFields">
+        <p>Los campos son opcionales. Para imágenes u otros archivos, utiliza los adjuntos de la consulta.</p>
+        <section *ngFor="let section of selectedSpecialty.sections">
+          <div class="fancy-divider"><span>{{ section.name }}</span></div>
+          <div class="specialty-fields">
+            <div class="textarea-group" *ngFor="let field of section.fields">
+              <label [attr.for]="'specialty-' + field.code">{{ field.label }}</label>
+              <textarea [id]="'specialty-' + field.code" [formControlName]="field.code" maxlength="20000" [readOnly]="isSaving"></textarea>
+              <small class="error-text" *ngIf="specialtyFields.get(field.code)?.hasError('maxlength')">Máximo 20 000 caracteres.</small>
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+
     <app-attachment-list
       #attachmentList
       [deferred]="caller === 'nv'"
@@ -434,7 +475,7 @@
       <button class="secondary-btn" type="button" [routerLink]="['/dashboard', 'visits']">
         Regresar
       </button>
-      <button class="submit-btn" [disabled]="visitForm.invalid || isSaving" type="submit">
+      <button class="submit-btn" [disabled]="visitForm.invalid || specialtyFields.invalid || isSaving || loadingVisit || !!visitLoadError" type="submit">
         <i class="fa-solid fa-spinner fa-spin" *ngIf="isSaving"></i>
         {{ isSaving ? 'Guardando...' : actionButtonText }}
       </button>
@@ -447,5 +488,6 @@
         Ver reporte
       </button>
     </div>
+    </fieldset>
   </form>
 </div>

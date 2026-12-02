@@ -1,4 +1,5 @@
 import { ExpedientePayload } from './expediente.interface'
+import { SavedSpecialty } from './medical-specialty.interface'
 
 export interface Histories {
     success: boolean
@@ -105,6 +106,7 @@ export interface Visit {
 
     usedInventory : { stockId: string, stockQty: number}[]
     expediente?: ExpedientePayload | null
+    specialty?: SavedSpecialty | null
 }
 
 export interface PrescriptionContext {

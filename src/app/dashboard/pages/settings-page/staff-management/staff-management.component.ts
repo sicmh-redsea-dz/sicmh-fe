@@ -5,7 +5,7 @@ import { SettingsService } from '../../../services/settings-service/settings.ser
 import { RoleOption, SettingsUser } from '../../../interface/settings.interface'
 import { trackById } from '../../../../shared/utils/track-by'
 import { AuthService } from '../../../../auth/services/auth.service'
-import { finalize } from 'rxjs'
+import { finalize, forkJoin } from 'rxjs'
 
 @Component({
   selector: 'app-staff-management',
@@ -22,6 +22,66 @@ export class StaffManagementComponent implements OnInit {
   public roles: RoleOption[] = []
   public users: SettingsUser[] = []
   public submitting = false
+  public loadingSpecialties = false
+
+  public isDoctor(user: SettingsUser): boolean {
+    const role = this.roles.find((item) => item.id === user.roleId)
+    return [role?.key, role?.name, user.roleName].some((value) => {
+      const normalized = (value || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+      return normalized.includes('doctor') || normalized.includes('medic')
+    })
+  }
+
+  public manageSpecialties(user: SettingsUser): void {
+    if (!this.canUpdateStaff || this.loadingSpecialties) return
+    this.loadingSpecialties = true
+    forkJoin({ catalog: this.settingsService.getSpecialties(), assigned: this.settingsService.getUserSpecialties(user.id) })
+      .pipe(finalize(() => this.loadingSpecialties = false))
+      .subscribe({
+        next: ({ catalog, assigned }) => {
+          const options = [...catalog, ...assigned.filter((item) => !catalog.some((entry) => entry.code === item.code))]
+          const selected = new Set(assigned.map((item) => item.code))
+          const container = document.createElement('div')
+          container.style.textAlign = 'left'
+          const description = document.createElement('p')
+          description.textContent = `Selecciona las especialidades de ${user.name}.`
+          container.appendChild(description)
+          options.forEach((specialty) => {
+            const label = document.createElement('label')
+            label.style.display = 'block'
+            label.style.padding = '0.4rem'
+            const checkbox = document.createElement('input')
+            checkbox.type = 'checkbox'
+            checkbox.value = specialty.code
+            checkbox.checked = selected.has(specialty.code)
+            checkbox.style.marginRight = '0.6rem'
+            label.append(checkbox, document.createTextNode(`${specialty.name}${specialty.isActive === false ? ' (inactiva)' : ''}`))
+            container.appendChild(label)
+          })
+          Swal.fire({
+            title: 'Especialidades médicas',
+            html: container,
+            showCancelButton: true,
+            confirmButtonText: 'Guardar',
+            cancelButtonText: 'Cancelar',
+            showLoaderOnConfirm: true,
+            allowOutsideClick: () => !Swal.isLoading(),
+            preConfirm: () => {
+              const codes = Array.from(container.querySelectorAll<HTMLInputElement>('input:checked')).map((input) => input.value)
+              return new Promise<boolean>((resolve) => {
+                this.settingsService.updateUserSpecialties(user.id, codes).subscribe({
+                  next: () => resolve(true),
+                  error: (error) => { Swal.showValidationMessage(String(error)); resolve(false) }
+                })
+              })
+            }
+          }).then((result) => {
+            if (result.isConfirmed && result.value) Swal.fire('Listo', 'Especialidades actualizadas.', 'success')
+          })
+        },
+        error: (error) => Swal.fire('Error', error, 'error')
+      })
+  }
 
   public staffForm = this.fb.group({
     name: ['', [Validators.required]],

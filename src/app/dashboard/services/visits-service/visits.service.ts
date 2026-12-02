@@ -6,6 +6,7 @@ import { catchError, finalize, map, Observable, of, shareReplay, tap, throwError
 import { Doctor, FormVisit } from '../../interface/visits-response.interface';
 import { ShortPatient } from '../../interface/patients-response.interface';
 import { Histories, SimpleVisit, Visit, Stock, PrescriptionContext } from '../../interface/visits-service.interface'
+import { MedicalSpecialty } from '../../interface/medical-specialty.interface'
 
 interface Delimiters {
   limit: number,
@@ -20,6 +21,11 @@ export class VisitsService {
   private static readonly PATIENT_CACHE_TTL_MS = 5 * 60 * 1000
   private readonly baseUrl: string = environment.baseUrl
   private http = inject( HttpClient )
+
+  public getDoctorSpecialties(staffId: string): Observable<MedicalSpecialty[]> {
+    return this.http.get<{ data: { specialties: MedicalSpecialty[] } }>(`${this.baseUrl}/app/visits/doctors/${staffId}/specialties`)
+      .pipe(map(({ data }) => data.specialties), catchError((err) => throwError(() => formatApiError(err))))
+  }
   private doctorsCatalog$?: Observable<Doctor[]>
   private patientSearchCache = new Map<string, { expiresAt: number; results: ShortPatient[] }>()
   private patientSearchInFlight = new Map<string, Observable<ShortPatient[]>>()

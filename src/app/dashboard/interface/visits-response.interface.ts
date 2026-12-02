@@ -1,4 +1,5 @@
 import { ExpedientePayload } from './expediente.interface'
+import { SpecialtyPayload } from './medical-specialty.interface'
 
 export interface VisitsN {
   data: DataN;
@@ -87,6 +88,7 @@ export interface FormVisit{
   backgroundHst?      : string,
   expediente?: ExpedientePayload,
   origin?: string,
+  specialty?: SpecialtyPayload | null,
 }
 
 export interface SelectedVisitResponse {

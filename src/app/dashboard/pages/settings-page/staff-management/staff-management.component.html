@@ -74,6 +74,9 @@
           </div>
           <div class="item-actions">
             <span class="role-pill">{{ user.roleName || 'Sin rol' }}</span>
+            <button *ngIf="canUpdateStaff && isDoctor(user)" type="button" class="action-btn" title="Administrar especialidades" aria-label="Administrar especialidades" [disabled]="loadingSpecialties" (click)="manageSpecialties(user)">
+              <i class="ph-bold ph-stethoscope"></i>
+            </button>
             <button *ngIf="canUpdateStaff" class="action-btn" title="Cambiar contraseña" (click)="changePassword(user)">
               <i class="ph-bold ph-lock-key"></i>
             </button>

@@ -4,6 +4,7 @@ import { Observable, catchError, map, shareReplay, throwError } from 'rxjs'
 import { environment } from '../../../../environments/environment'
 import { formatApiError } from '../../../shared/utils/api-error'
 import { InviteResult, RoleOption, SettingsUser, UserProfile, RolePermissionsMap, UserPermissionsMap } from '../../interface/settings.interface'
+import { MedicalSpecialty } from '../../interface/medical-specialty.interface'
 
 interface ApiResponse<T> {
   data: T
@@ -15,6 +16,21 @@ interface ApiResponse<T> {
 export class SettingsService {
   private readonly baseUrl = environment.baseUrl
   private http = inject(HttpClient)
+
+  public getSpecialties(): Observable<MedicalSpecialty[]> {
+    return this.http.get<ApiResponse<{ specialties: MedicalSpecialty[] }>>(`${this.baseUrl}/app/settings/specialties`)
+      .pipe(map(({ data }) => data.specialties), catchError((err) => throwError(() => formatApiError(err))))
+  }
+
+  public getUserSpecialties(userId: string): Observable<MedicalSpecialty[]> {
+    return this.http.get<ApiResponse<{ specialties: MedicalSpecialty[] }>>(`${this.baseUrl}/app/settings/users/${userId}/specialties`)
+      .pipe(map(({ data }) => data.specialties), catchError((err) => throwError(() => formatApiError(err))))
+  }
+
+  public updateUserSpecialties(userId: string, specialtyCodes: string[]): Observable<MedicalSpecialty[]> {
+    return this.http.put<ApiResponse<{ specialties: MedicalSpecialty[] }>>(`${this.baseUrl}/app/settings/users/${userId}/specialties`, { specialtyCodes })
+      .pipe(map(({ data }) => data.specialties), catchError((err) => throwError(() => formatApiError(err))))
+  }
   public getProfile(): Observable<{ user: SettingsUser }> {
     const url = `${this.baseUrl}/app/settings/profile`
     return this.http.get<ApiResponse<{ user: SettingsUser }>>(url, {})

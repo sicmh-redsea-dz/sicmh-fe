@@ -20,6 +20,19 @@
 
   <app-consent-manager [visitId]="visit.id"></app-consent-manager>
 
+  <div class="section" *ngIf="visit.specialty as specialty">
+    <h3>Especialidad: {{ specialty.name }}</h3>
+    <div *ngFor="let section of specialty.sections">
+      <h4>{{ section.name }}</h4>
+      <div class="grid">
+        <div *ngFor="let field of section.fields">
+          <label>{{ field.label }}</label>
+          <p style="white-space: pre-wrap">{{ specialty.values[field.code] || '-' }}</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <div class="section">
     <h3>Historia clínica</h3>
     <div class="grid">
