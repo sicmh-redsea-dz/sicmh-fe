@@ -60,6 +60,7 @@ export class VisitsFormPageV2Component implements OnInit {
   public loadingVisit = false
   public loadedRevision?: string
   public remoteVisitChanged = false
+  public remoteVisitMessage = 'Otro usuario actualizo esta consulta. Tus cambios locales se conservan; revisa la version actual antes de guardar.'
   private loadedState = ''
 
   private currentEditState(): string {
@@ -95,6 +96,7 @@ export class VisitsFormPageV2Component implements OnInit {
         if (id) {
           this.remoteVisitChanged = data.revision !== this.loadedRevision
           this.loadedRevision = data.revision ?? 'outdated-draft'
+          if (!data.revision) this.remoteVisitMessage = 'Este borrador no tiene una version de referencia. Conserva tus cambios antes de cargar la version actual.'
         }
         this.visitForm.patchValue(data.form, { emitEvent: false })
         this.selectedPatient = data.selectedPatient ?? null; this.selectedDoctor = data.selectedDoctor ?? null
@@ -781,7 +783,10 @@ export class VisitsFormPageV2Component implements OnInit {
         },
         error: ( message ) => {
           this.isSaving = false
-          if (message?.conflict) this.remoteVisitChanged = true
+          if (message?.conflict) {
+            this.remoteVisitChanged = true
+            this.remoteVisitMessage = message.message
+          }
           Swal.fire('Error', message?.message ?? message, 'error')
         }
       })

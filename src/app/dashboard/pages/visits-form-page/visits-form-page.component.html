@@ -17,7 +17,7 @@
   </div>
 
   <div *ngIf="remoteVisitChanged" class="draft-status" role="alert">
-    <p>Otro usuario actualiz&#243; esta consulta. Tus cambios locales se conservan; revisa la versi&#243;n actual antes de guardar.</p>
+    <p>{{ remoteVisitMessage }}</p>
     <button type="button" (click)="reloadLatestVisit()" [disabled]="isSaving || loadingVisit">Cargar versi&#243;n actual</button>
   </div>
 

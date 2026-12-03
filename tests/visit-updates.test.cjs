@@ -64,3 +64,31 @@ for (const page of ['visits-form-page/visits-form-page.component', 'visits-v2-fo
     assert.equal(state.remoteVisitChanged, false)
   })
 }
+
+
+test('clinical drafts retain specialty values and their original revision on recovery', () => {
+  const source = readFileSync(resolve(__dirname, '../src/app/dashboard/pages/visits-form-page/visits-form-page.component.ts'), 'utf8')
+  const start = source.indexOf('  private startDraft(')
+  const end = source.indexOf('\n  public title', start)
+  const compiled = ts.transpileModule('return class DraftTest { ' + source.slice(start, end) + ' }', {
+    compilerOptions: { target: ts.ScriptTarget.ES2020 }
+  }).outputText
+  const c = new (new Function(compiled)())()
+  let options, restoredSpecialty
+  Object.assign(c, { loadedRevision: 'original-revision', selectedSpecialty: { code: 'medicina_general' },
+    savedSpecialty: { code: 'medicina_general' }, specialties: [],
+    specialtyFields: { getRawValue: () => ({ answer: 'Unsaved specialty text' }), patchValue: value => { restoredSpecialty = value } },
+    visitForm: { valueChanges: new rx.Subject(), getRawValue: () => ({ notes: 'Notes' }), patchValue() {} },
+    doctorSearchControl: { value: '', setValue() {} }, patientSearchControl: { value: '', setValue() {} },
+    selectedStockItems: [], draftService: { open: value => { options = value } },
+    loadDataOfStockArray() {}, selectSpecialty: code => { assert.equal(code, 'medicina_general') } })
+  c.startDraft('visit')
+  const saved = options.snapshot()
+  assert.equal(saved.revision, 'original-revision')
+  assert.deepEqual(saved.specialtyValues, { answer: 'Unsaved specialty text' })
+  c.loadedRevision = 'new-server-revision'
+  options.restore(saved)
+  assert.equal(c.loadedRevision, 'original-revision')
+  assert.equal(c.remoteVisitChanged, true)
+  assert.deepEqual(restoredSpecialty, { answer: 'Unsaved specialty text' })
+})

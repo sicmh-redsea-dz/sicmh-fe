@@ -56,6 +56,7 @@ export class VisitsFormPageComponent implements OnInit {
   private visitRequest?: Subscription
   public loadedRevision?: string
   public remoteVisitChanged = false
+  public remoteVisitMessage = 'Otro usuario actualizo esta consulta. Tus cambios locales se conservan; revisa la version actual antes de guardar.'
   private loadedState = ''
 
   private currentEditState(): string {
@@ -84,7 +85,7 @@ export class VisitsFormPageComponent implements OnInit {
     this.draft = this.draftService.open({
       scope: `visit:${'visits'}:${id ?? 'new'}`,
       changes: this.visitForm.valueChanges,
-      snapshot: () => ({ revision: this.loadedRevision, form: this.visitForm.getRawValue(), selectedPatient: this.selectedPatient,
+      snapshot: () => ({ revision: this.loadedRevision, specialtyCode: this.selectedSpecialty?.code, specialtyValues: this.specialtyFields.getRawValue(), form: this.visitForm.getRawValue(), selectedPatient: this.selectedPatient,
         selectedDoctor: this.selectedDoctor, doctorSearch: this.doctorSearchControl.value,
         patientSearch: this.patientSearchControl.value, selectedStockItems: this.selectedStockItems, clinicalProfile: this.clinicalProfile?.draftState ?? this.recoveredProfile }),
       restore: data => {
@@ -92,8 +93,14 @@ export class VisitsFormPageComponent implements OnInit {
         if (id) {
           this.remoteVisitChanged = data.revision !== this.loadedRevision
           this.loadedRevision = data.revision ?? 'outdated-draft'
+          if (!data.revision) this.remoteVisitMessage = 'Este borrador no tiene una version de referencia. Conserva tus cambios antes de cargar la version actual.'
         }
         this.visitForm.patchValue(data.form, { emitEvent: false })
+        if (data.specialtyCode && (data.specialtyCode === this.savedSpecialty?.code
+            || this.specialties.some(item => item.code === data.specialtyCode))) {
+          this.selectSpecialty(data.specialtyCode)
+          this.specialtyFields.patchValue(data.specialtyValues ?? {}, { emitEvent: false })
+        }
         this.selectedPatient = data.selectedPatient ?? null; this.selectedDoctor = data.selectedDoctor ?? null
         this.doctorSearchControl.setValue(data.doctorSearch || '', { emitEvent: false })
         this.patientSearchControl.setValue(data.patientSearch || '', { emitEvent: false })
@@ -125,6 +132,7 @@ export class VisitsFormPageComponent implements OnInit {
   public specialties: MedicalSpecialty[] = []
   public selectedSpecialty: MedicalSpecialty | null = null
   public savedSpecialty: SavedSpecialty | null = null
+  private specialtyDraftChanges?: Subscription
   public specialtyFields: FormGroup = this.fb.group({})
   public specialtiesLoading = false
   public specialtiesError = ''
@@ -155,7 +163,10 @@ export class VisitsFormPageComponent implements OnInit {
         controls[field.code] = new FormControl(value, Validators.maxLength(20000))
       }
     }))
+    this.specialtyDraftChanges?.unsubscribe()
     this.specialtyFields = this.fb.group(controls)
+    this.specialtyDraftChanges = this.specialtyFields.valueChanges.pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => this.draft?.changed())
     if (specialty?.code === GYNECOLOGY) {
       const group = this.specialtyFields
       group.get(LMP)?.valueChanges.subscribe(() => {
@@ -696,7 +707,10 @@ export class VisitsFormPageComponent implements OnInit {
         },
         error: ( message ) => {
           this.isSaving = false
-          if (message?.conflict) this.remoteVisitChanged = true
+          if (message?.conflict) {
+            this.remoteVisitChanged = true
+            this.remoteVisitMessage = message.message
+          }
           Swal.fire('Error', message?.message ?? message, 'error')
         }
       })
