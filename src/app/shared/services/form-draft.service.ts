@@ -14,9 +14,11 @@ export class FormDraftService {
     if (!user || !tenant) return undefined
     const draft = new FormDraft({ ...options, storage: sessionStorage,
       key: `formDraft:v1:${encodeURIComponent(tenant)}:${encodeURIComponent(user._id)}:${options.scope}`,
-      confirmRestore: async savedAt => (await Swal.fire({
+      confirmRestore: async (savedAt, outdated) => (await Swal.fire({
         title: '¿Recuperar el borrador?',
-        text: `Hay cambios sin confirmar del ${new Date(savedAt).toLocaleString('es-HN')}.`,
+        text: outdated
+          ? 'La consulta cambio desde este borrador. Recuperarlo conserva tus cambios locales, pero no permite sobrescribir la version actual. Descarta el borrador para usar los datos actuales.'
+          : `Hay cambios sin confirmar del ${new Date(savedAt).toLocaleString('es-HN')}.`,
         icon: 'question', showCancelButton: true, confirmButtonText: 'Recuperar',
         cancelButtonText: 'Descartar borrador', allowOutsideClick: false, allowEscapeKey: false,
       })).isConfirmed,

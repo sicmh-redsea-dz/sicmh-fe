@@ -1,3 +1,4 @@
+import { watchVisitUpdates } from '../../../services/visits-service/visit-updates'
 import { ClinicalProfileComponent, ClinicalProfileReview } from '../../../components/clinical-profile/clinical-profile.component'
 import { clinicalDateTimeInput, clinicalDatesForApi } from '../../../helpers/visits-form/clinical-dates';
 import { FormDraftService } from '../../../../shared/services/form-draft.service';
@@ -56,16 +57,45 @@ export class VisitsFormPageV2Component implements OnInit {
   private draftService = inject(FormDraftService)
   private saveCheckpoint?: string
   private visitRequest?: Subscription
+  public loadingVisit = false
+  public loadedRevision?: string
+  public remoteVisitChanged = false
+  private loadedState = ''
+
+  private currentEditState(): string {
+    return JSON.stringify({ form: this.visitForm.getRawValue(), stock: this.selectedStockItems })
+  }
+
+  public async reloadLatestVisit() {
+    if (this.isSaving || this.loadingVisit) return
+    const id = this.route.snapshot.paramMap.get('id')
+    if (!id) return
+    if (this.currentEditState() !== this.loadedState || this.draft?.hasPendingChanges) {
+      const answer = await Swal.fire({ title: 'Cargar la version actual?',
+        text: 'Se descartaran los cambios locales de este formulario. Puedes cancelar para conservarlos y copiarlos antes de recargar.',
+        icon: 'warning', showCancelButton: true, confirmButtonText: 'Descartar y recargar', cancelButtonText: 'Conservar mis cambios' })
+      if (!answer.isConfirmed) return
+    }
+    this.draft?.committed()
+    this.draft?.dispose()
+    this.draft = undefined
+    this.handleSelectedVisit(id)
+  }
+
   private startDraft(id: string | null = null) {
     this.draft?.dispose()
     this.draft = this.draftService.open({
       scope: `visit:${this.origin}:${id ?? 'new'}`,
       changes: this.visitForm.valueChanges,
-      snapshot: () => ({ form: this.visitForm.getRawValue(), selectedPatient: this.selectedPatient,
+      snapshot: () => ({ revision: this.loadedRevision, form: this.visitForm.getRawValue(), selectedPatient: this.selectedPatient,
         selectedDoctor: this.selectedDoctor, doctorSearch: this.doctorSearchControl.value,
         patientSearch: this.patientSearchControl.value, selectedStockItems: this.selectedStockItems, bedSearch: this.bedSearchControl.value, clinicalProfile: this.clinicalProfile?.draftState ?? this.recoveredProfile }),
       restore: data => {
         if (!data?.form) return
+        if (id) {
+          this.remoteVisitChanged = data.revision !== this.loadedRevision
+          this.loadedRevision = data.revision ?? 'outdated-draft'
+        }
         this.visitForm.patchValue(data.form, { emitEvent: false })
         this.selectedPatient = data.selectedPatient ?? null; this.selectedDoctor = data.selectedDoctor ?? null
         this.doctorSearchControl.setValue(data.doctorSearch || '', { emitEvent: false })
@@ -193,6 +223,20 @@ export class VisitsFormPageV2Component implements OnInit {
   private bedModule: BedModule | null = null
 
   ngOnInit(): void {
+    watchVisitUpdates(() => {
+      const id = this.route.snapshot.paramMap.get('id')
+      return id && this.loadedRevision && !this.loadingVisit && !this.isSaving && (!this.draft || this.draft.isReady)
+        ? this.visitsService.peekVisit(id) : null
+    }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe(latest => {
+      if (latest.id !== this.route.snapshot.paramMap.get('id') || !latest.revision
+          || latest.revision === this.loadedRevision || this.isSaving || this.loadingVisit) return
+      this.remoteVisitChanged = true
+      if (this.currentEditState() === this.loadedState && !this.draft?.hasPendingChanges) {
+        this.draft?.dispose()
+        this.draft = undefined
+        this.handleSelectedVisit(latest.id)
+      }
+    })
     this.route.data
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((data) => {
@@ -624,11 +668,14 @@ export class VisitsFormPageV2Component implements OnInit {
   }
 
   public handleSelectedVisit( id: string ) {
+    this.loadingVisit = true
+    this.loadedRevision = undefined
     this.visitRequest?.unsubscribe()
     this.visitRequest = this.visitsService.getVisit(id)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: () => {
+          this.loadingVisit = false
           const visit = this.selectedVisit()
           if ( !visit || this.route.snapshot.paramMap.get('id') !== id ) return
           this.selectedPatient = { id: visit.patientId, name: visit.patientName, birthDate: visit.patientBirthDate }
@@ -687,16 +734,21 @@ export class VisitsFormPageV2Component implements OnInit {
             })
             this.loadDataOfStockArray()
           }
+          this.loadedRevision = visit.revision
+          this.remoteVisitChanged = false
+          this.loadedState = this.currentEditState()
           this.startDraft(id)
 
         },
         error: ( err ) => {
+          this.loadingVisit = false
           Swal.fire('Error', err, 'error')
         }
       })
   }
 
   public handleEditVisit( visit: FormVisitWithStock ) {
+    const submittedState = this.currentEditState()
     const submittedDraft = this.draft
     const checkpoint = this.saveCheckpoint
     visit.date = (visit.date || formatNewDate(new Date())).split('T')[0]
@@ -711,12 +763,17 @@ export class VisitsFormPageV2Component implements OnInit {
       : visit
     const payloadWithOrigin = { ...payload, origin: this.origin }
     this.isSaving = true
-    this.visitsService.editVisit(this.selectedVisit()?.id!, payloadWithOrigin )
+    this.visitsService.editVisit(this.selectedVisit()?.id!, payloadWithOrigin, this.loadedRevision )
       .subscribe({
         next: ( visit ) => {
           if( visit ) {
             this.isSaving = false
-            submittedDraft?.committed(checkpoint)
+            this.loadedRevision = this.selectedVisit()?.revision
+            this.remoteVisitChanged = false
+            // The submitted checkpoint remains the baseline if typing continued during save.
+            this.loadedState = submittedState
+            const committedCheckpoint = checkpoint ? JSON.stringify({ ...JSON.parse(checkpoint), revision: this.loadedRevision }) : undefined
+            submittedDraft?.committed(committedCheckpoint)
             Swal.fire('Success', 'New visit edited!', 'success')
           } else {
             this.isSaving = false
@@ -724,7 +781,8 @@ export class VisitsFormPageV2Component implements OnInit {
         },
         error: ( message ) => {
           this.isSaving = false
-          Swal.fire('Error', message, 'error')
+          if (message?.conflict) this.remoteVisitChanged = true
+          Swal.fire('Error', message?.message ?? message, 'error')
         }
       })
   }

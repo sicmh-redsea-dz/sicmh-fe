@@ -1,3 +1,4 @@
+import { watchVisitUpdates } from '../../services/visits-service/visit-updates'
 import { upgradeSpecialty } from '../../helpers/specialty-template-revisions'
 import { specialtyPresentation, SpecialtyInputType } from '../../helpers/specialty-field-presentation'
 import { GYNECOLOGY, PREGNANCY, LMP, DUE_DATE, estimatedDueDate } from '../../helpers/pregnancy'
@@ -53,16 +54,45 @@ export class VisitsFormPageComponent implements OnInit {
   private draftService = inject(FormDraftService)
   private saveCheckpoint?: string
   private visitRequest?: Subscription
+  public loadedRevision?: string
+  public remoteVisitChanged = false
+  private loadedState = ''
+
+  private currentEditState(): string {
+    return JSON.stringify({ form: this.visitForm.getRawValue(), stock: this.selectedStockItems,
+      specialty: this.selectedSpecialty?.code, specialtyValues: this.specialtyFields.getRawValue() })
+  }
+
+  public async reloadLatestVisit() {
+    if (this.isSaving || this.loadingVisit) return
+    const id = this.route.snapshot.paramMap.get('id')
+    if (!id) return
+    if (this.currentEditState() !== this.loadedState || this.draft?.hasPendingChanges) {
+      const answer = await Swal.fire({ title: 'Cargar la version actual?',
+        text: 'Se descartaran los cambios locales de este formulario. Puedes cancelar para conservarlos y copiarlos antes de recargar.',
+        icon: 'warning', showCancelButton: true, confirmButtonText: 'Descartar y recargar', cancelButtonText: 'Conservar mis cambios' })
+      if (!answer.isConfirmed) return
+    }
+    this.draft?.committed()
+    this.draft?.dispose()
+    this.draft = undefined
+    this.handleSelectedVisit(id)
+  }
+
   private startDraft(id: string | null = null) {
     this.draft?.dispose()
     this.draft = this.draftService.open({
       scope: `visit:${'visits'}:${id ?? 'new'}`,
       changes: this.visitForm.valueChanges,
-      snapshot: () => ({ form: this.visitForm.getRawValue(), selectedPatient: this.selectedPatient,
+      snapshot: () => ({ revision: this.loadedRevision, form: this.visitForm.getRawValue(), selectedPatient: this.selectedPatient,
         selectedDoctor: this.selectedDoctor, doctorSearch: this.doctorSearchControl.value,
         patientSearch: this.patientSearchControl.value, selectedStockItems: this.selectedStockItems, clinicalProfile: this.clinicalProfile?.draftState ?? this.recoveredProfile }),
       restore: data => {
         if (!data?.form) return
+        if (id) {
+          this.remoteVisitChanged = data.revision !== this.loadedRevision
+          this.loadedRevision = data.revision ?? 'outdated-draft'
+        }
         this.visitForm.patchValue(data.form, { emitEvent: false })
         this.selectedPatient = data.selectedPatient ?? null; this.selectedDoctor = data.selectedDoctor ?? null
         this.doctorSearchControl.setValue(data.doctorSearch || '', { emitEvent: false })
@@ -236,6 +266,20 @@ export class VisitsFormPageComponent implements OnInit {
   public showPatDropdown: boolean = false
 
   ngOnInit(): void {
+    watchVisitUpdates(() => {
+      const id = this.route.snapshot.paramMap.get('id')
+      return id && this.loadedRevision && !this.loadingVisit && !this.isSaving && (!this.draft || this.draft.isReady)
+        ? this.visitsService.peekVisit(id) : null
+    }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe(latest => {
+      if (latest.id !== this.route.snapshot.paramMap.get('id') || !latest.revision
+          || latest.revision === this.loadedRevision || this.isSaving || this.loadingVisit) return
+      this.remoteVisitChanged = true
+      if (this.currentEditState() === this.loadedState && !this.draft?.hasPendingChanges) {
+        this.draft?.dispose()
+        this.draft = undefined
+        this.handleSelectedVisit(latest.id)
+      }
+    })
     this.visitForm.get('doctor')!.valueChanges.pipe(
       tap(() => { this.specialties = []; this.specialtiesError = '' }),
       switchMap((staffId: string) => {
@@ -545,6 +589,7 @@ export class VisitsFormPageComponent implements OnInit {
 
   public handleSelectedVisit( id: string ) {
     this.visitRequest?.unsubscribe()
+    this.loadedRevision = undefined
     this.loadingVisit = true
     this.visitLoadError = ''
     this.visitRequest = this.visitsService.getVisit( id )
@@ -607,6 +652,9 @@ export class VisitsFormPageComponent implements OnInit {
               this.loadDataOfStockArray()
             }
           }
+          this.loadedRevision = visit.revision
+          this.remoteVisitChanged = false
+          this.loadedState = this.currentEditState()
           this.startDraft(id)
         },
         error: ( err ) => {
@@ -618,18 +666,24 @@ export class VisitsFormPageComponent implements OnInit {
   }
 
   public handleEditVisit( visit: FormVisitWithStock ) {
+    const submittedState = this.currentEditState()
     const submittedDraft = this.draft
     const checkpoint = this.saveCheckpoint
     visit.date = (visit.date || formatNewDate(new Date())).split('T')[0]
     const payload = { ...visit, origin: 'visits' }
     const id = this.selectedVisit()!.id
     this.isSaving = true
-    this.visitsService.editVisit(id, payload )
+    this.visitsService.editVisit(id, payload, this.loadedRevision )
       .subscribe({
         next: ( visit ) => {
           if( visit ) {
             this.isSaving = false
-            submittedDraft?.committed(checkpoint)
+            this.loadedRevision = this.selectedVisit()?.revision
+            this.remoteVisitChanged = false
+            // The submitted checkpoint remains the baseline if typing continued during save.
+            this.loadedState = submittedState
+            const committedCheckpoint = checkpoint ? JSON.stringify({ ...JSON.parse(checkpoint), revision: this.loadedRevision }) : undefined
+            submittedDraft?.committed(committedCheckpoint)
             if (payload.specialty !== undefined && this.route.snapshot.paramMap.get('id') === id) {
               this.draft?.dispose()
               this.draft = undefined
@@ -642,7 +696,8 @@ export class VisitsFormPageComponent implements OnInit {
         },
         error: ( message ) => {
           this.isSaving = false
-          Swal.fire('Error', message, 'error')
+          if (message?.conflict) this.remoteVisitChanged = true
+          Swal.fire('Error', message?.message ?? message, 'error')
         }
       })
   }

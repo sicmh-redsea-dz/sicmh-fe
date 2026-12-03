@@ -6,7 +6,7 @@ export interface DraftOptions {
   changes: Observable<unknown>
   snapshot: () => unknown
   restore: (data: any) => void
-  confirmRestore: (savedAt: number) => Promise<boolean>
+  confirmRestore: (savedAt: number, outdated?: boolean) => Promise<boolean>
   now?: () => number
   idleMs?: number
   maxWaitMs?: number
@@ -25,6 +25,7 @@ export class FormDraft {
   private ready = false
   private now: () => number
   constructor(private options: DraftOptions) { this.now = options.now ?? Date.now }
+  get isReady() { return this.ready }
   async start() {
     this.baseline = JSON.stringify(this.options.snapshot())
     try {
@@ -32,7 +33,9 @@ export class FormDraft {
       const saved = raw ? JSON.parse(raw) : null
       if (saved && saved.version === 1 && Number.isFinite(saved.savedAt)
         && this.now() - saved.savedAt < 24 * 60 * 60_000 && saved.savedAt <= this.now()) {
-        const accepted = await this.options.confirmRestore(saved.savedAt)
+        const current = this.options.snapshot() as any
+        const outdated = !!current?.revision && saved.data?.revision !== current.revision
+        const accepted = await this.options.confirmRestore(saved.savedAt, outdated)
         if (this.disposed) return
         if (accepted) {
           this.options.restore(saved.data)

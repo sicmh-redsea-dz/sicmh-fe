@@ -179,18 +179,13 @@ export class VisitsService {
   }
 
   public getVisit(id: string | number): Observable<Visit> {
-    const url: string = `${this.baseUrl}/app/visits/${id}`
-    return this.http.get<any>(url, {})
-      .pipe(
-        map(({ data }) => {
-          const { visit } = data
-          this._selectedVisit.set( visit )
-          return visit
-        }),
-        catchError((err) => {
-          return throwError(() => formatApiError(err))
-        })
-      )
+    return this.peekVisit(id).pipe(tap(visit => this._selectedVisit.set(visit)))
+  }
+
+  // Background checks must not replace the form's currently loaded record.
+  public peekVisit(id: string | number): Observable<Visit> {
+    return this.http.get<{ data: { visit: Visit } }>(`${this.baseUrl}/app/visits/${id}`, {})
+      .pipe(map(({ data }) => data.visit), catchError(err => throwError(() => formatApiError(err))))
   }
 
   public getPrescription(id: string | number): Observable<PrescriptionContext> {
@@ -202,16 +197,18 @@ export class VisitsService {
       )
   }
 
-  public editVisit(id: string | number, visit: FormVisit): Observable<boolean> {
+  public editVisit(id: string | number, visit: FormVisit, expectedRevision?: string): Observable<boolean> {
     const url: string = `${this.baseUrl}/app/visits/edit/${id}`
-    const body = {...visit}
-    return this.http.patch(url, body, {})
+    const body = {...visit, expectedRevision}
+    return this.http.patch<{ data: { visit: Visit } }>(url, body, {})
       .pipe(
-        map((something) => {
+        map(({ data }) => {
+          this._selectedVisit.set(data.visit)
           return true
         }),
         catchError((err) => {
-          return throwError(() => formatApiError(err))
+          return throwError(() => err.status === 409
+            ? { conflict: true, message: formatApiError(err) } : formatApiError(err))
         })
       )
   }

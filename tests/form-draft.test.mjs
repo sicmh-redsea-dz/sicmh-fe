@@ -114,3 +114,20 @@ test('pending notice follows actual changes, recovery, reverts and explicit save
   assert.equal(s.draft.hasPendingChanges, false)
   s.draft.dispose()
 })
+
+
+test('recovering an outdated clinical draft warns and retains its original revision', async () => {
+  let restored, outdated
+  const stored = JSON.stringify({ version: 1, savedAt: 1_000_000,
+    data: { revision: 'old-version', form: { notes: 'Unsaved local text' } } })
+  const s = setup({ storage: { getItem: () => stored, setItem() {}, removeItem() {} },
+    snapshot: () => ({ revision: 'new-version', form: { notes: 'Server text' } }),
+    confirmRestore: async (_savedAt, stale) => { outdated = stale; return true },
+    restore: data => { restored = data } })
+  await s.draft.start()
+  assert.equal(outdated, true)
+  assert.equal(restored.revision, 'old-version')
+  assert.equal(restored.form.notes, 'Unsaved local text')
+  assert.equal(s.draft.isReady, true)
+  s.draft.dispose()
+})
