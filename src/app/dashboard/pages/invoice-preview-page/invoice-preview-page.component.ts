@@ -1,3 +1,4 @@
+import { AttachmentsService } from '../../services/attachments-service/attachments.service'
 import { Component, OnInit, inject } from '@angular/core'
 import { ActivatedRoute, Router } from '@angular/router'
 import Swal from 'sweetalert2'
@@ -20,6 +21,10 @@ export class InvoicePreviewPageComponent implements OnInit {
   public snapshot: BillingInvoiceSnapshot | null = null
   public invoiceNumber = ''
   public loading = false
+  public logoFailed = false
+  private attachmentsService = inject(AttachmentsService)
+  public logoUrl = localStorage.getItem('codigoEmpresa')
+    ? this.attachmentsService.logoUrl(localStorage.getItem('codigoEmpresa')!) : null
 
   ngOnInit(): void {
     this.invoiceNumber = this.route.snapshot.paramMap.get('invoiceNumber') ?? ''

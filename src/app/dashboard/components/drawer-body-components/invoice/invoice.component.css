@@ -491,3 +491,15 @@ textarea.ng-invalid.ng-touched {
     grid-template-columns: 1fr;
   }
 }
+
+.manual-charge-picker {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.6rem;
+  margin-top: 1rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--border-color);
+}
+.manual-charge-picker .form-group { min-width: 0; }
+.manual-charge-picker .service-add { width: 100%; white-space: nowrap; }
+.manual-charge-help { margin: 0; font-size: 0.75rem; color: var(--text-muted); }

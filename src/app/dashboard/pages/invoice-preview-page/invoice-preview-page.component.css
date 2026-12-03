@@ -162,3 +162,29 @@ tbody td {
     padding: 0;
   }
 }
+
+.issuer-header {
+  display: flex;
+  align-items: center;
+  gap: 1.25rem;
+  padding-bottom: 1rem;
+  border-bottom: 1px solid var(--border-color);
+  break-inside: avoid;
+}
+.issuer-header img {
+  width: 100px;
+  height: 80px;
+  object-fit: contain;
+}
+.issuer-header h2 {
+  margin: 0;
+  font-size: 1.3rem;
+  overflow-wrap: anywhere;
+}
+@media print {
+  .preview-card { box-shadow: none; border: 0; padding: 0; }
+  .table-wrapper { overflow: visible; }
+  thead { display: table-header-group; }
+  thead th { position: static; }
+  tr, .totals { break-inside: avoid; }
+}

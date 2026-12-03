@@ -3,7 +3,7 @@ import { Router } from '@angular/router';
 import { Component, DestroyRef, computed, inject } from '@angular/core';
 import { PatientsService } from '../../services/patients-service/patients.service';
 import { Patient } from '../../interface/patients-response.interface';
-import { debounceTime, distinctUntilChanged, Subject } from 'rxjs';
+import { debounceTime, Subject, Subscription } from 'rxjs';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { AuthService } from '../../../auth/services/auth.service';
 import { DrawerService } from '../../services/drawer-service/drawer.service';
@@ -45,13 +45,13 @@ export class PatientsPageComponent {
   private patientService: PatientsService = inject( PatientsService )
   private drawerService = inject( DrawerService )
   private searchTermSubject = new Subject<string>()
+  private request?: Subscription
   private destroyRef = inject(DestroyRef)
   
   constructor() {
     this.searchTermSubject
       .pipe(
-        debounceTime( 700 ),
-        distinctUntilChanged(),
+        debounceTime( 250 ),
         takeUntilDestroyed(this.destroyRef)
       ).subscribe(( term: string ) => {
         this.getPatients( term )
@@ -59,6 +59,7 @@ export class PatientsPageComponent {
   }
 
   public onSearchTermChange( term: string ) {
+    this.request?.unsubscribe()
     this.searchTerm = term
     this.currentPage = 1
     this.offset = 0
@@ -66,6 +67,7 @@ export class PatientsPageComponent {
   }
 
   public getPatients( searchTerm?: string ) {
+    this.request?.unsubscribe()
     const search = (searchTerm ?? this.searchTerm).trim()
 
     if ( !search ) {
@@ -74,11 +76,12 @@ export class PatientsPageComponent {
       return
     }
     
-    this.patientService.getPatients({ 
+    this.request = this.patientService.getPatients({
       limit: this.limit, 
       offset: this.offset,
       term: search
     })
+      .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: ( response ) => {
           this.patients = response?.patients || []

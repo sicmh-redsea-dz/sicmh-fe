@@ -29,7 +29,7 @@ type FormVisitWithStock = FormVisit & {
   stockItems?: { id: string; qty: number }[]
 }
 
-const CONSULTA_SUBINVENTORY_ID = '1'
+const CONSULTA_SUBINVENTORY_ID = 'main'
 
 @Component({
   selector: 'app-visits-form-page',
@@ -45,7 +45,6 @@ export class VisitsFormPageComponent implements OnInit {
   }
   public profileReview: ClinicalProfileReview | null = null
   public profileSaveBlocked = false
-  public showReferral = false
   public trackById = trackById
   @ViewChild('attachmentList') attachmentList?: AttachmentListComponent
   @ViewChild('consentManager') consentManager?: ConsentManagerComponent
@@ -71,7 +70,6 @@ export class VisitsFormPageComponent implements OnInit {
         this.selectedStockItems = data.selectedStockItems ?? []
         this.loadDataOfStockArray()
         this.recoveredProfile = data.clinicalProfile ?? null
-        this.showReferral = !!data.form.expediente?.module?.referrals
       }, destroyRef: this.destroyRef,
     })
   }
@@ -587,7 +585,6 @@ export class VisitsFormPageComponent implements OnInit {
           if (visit.expediente) {
             this.visitForm.get('expediente')?.patchValue(visit.expediente)
           }
-          this.showReferral = !!visit.expediente?.module?.referrals
 
           this.initializeAutocompleteValues()
 

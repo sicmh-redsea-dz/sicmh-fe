@@ -11,6 +11,10 @@
   </header>
 
   <section class="preview-card" *ngIf="snapshot; else loadingState">
+    <div class="issuer-header">
+      <img *ngIf="logoUrl && !logoFailed" [src]="logoUrl" alt="Logo" (error)="logoFailed = true">
+      <h2>{{ snapshot.issuer?.name || snapshot.invoice.doctorName }}</h2>
+    </div>
     <div class="info-grid">
       <div>
         <span class="label">Paciente</span>

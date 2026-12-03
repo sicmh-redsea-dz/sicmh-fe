@@ -6,7 +6,7 @@ import { formatIncomingData } from '../utils/date-formatters';
 })
 export class FormatDatePipe implements PipeTransform {
 
-  transform(value: string | Date): string {
+  transform(value: string | Date | null | undefined): string {
     return formatIncomingData(value)
   }
 

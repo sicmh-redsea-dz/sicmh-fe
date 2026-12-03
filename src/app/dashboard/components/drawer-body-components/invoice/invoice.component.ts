@@ -335,11 +335,23 @@ export class InvoiceComponent implements OnInit {
     this.loadMutableData()
   }
 
+  public get manualChargeHint(): string {
+    if (!this.manualDescription.trim()) return 'Escribe la descripci\u00f3n del cargo.'
+    if (this.manualPrice === null || !Number.isFinite(Number(this.manualPrice)) || Number(this.manualPrice) < 0)
+      return 'Ingresa un monto v\u00e1lido de cero o mayor.'
+    return 'Al agregarlo se actualizar\u00e1 el subtotal y el total, con los descuentos aplicables.'
+  }
+
+  public get canAddManualCharge(): boolean {
+    return !this.isReadOnly && !this.serviceSaving && !this.invoiceSaving
+      && !!this.manualDescription.trim() && this.manualPrice !== null
+      && Number.isFinite(Number(this.manualPrice)) && Number(this.manualPrice) >= 0
+  }
+
   public onAddManualCharge() {
     const description = this.manualDescription.trim()
     const price = Number(this.manualPrice)
-    if (this.isReadOnly || this.invoiceSaving || this.serviceSaving || !description
-        || this.manualPrice === null || !Number.isFinite(price) || price < 0) return
+    if (!this.canAddManualCharge) return
     if (!this.isDrawerSetToUpd()) {
       this.addDraftCharge(description, price)
       this.manualDescription = ''

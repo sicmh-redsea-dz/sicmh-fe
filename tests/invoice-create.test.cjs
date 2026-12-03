@@ -98,3 +98,48 @@ test('manual charges on existing pending invoices persist and update totals', ()
   assert.equal(c.manualPrice, null)
   assert.equal(c.serviceSaving, false)
 })
+
+
+test('manual charge button enables only with a valid description and amount', () => {
+  const { c } = fixture()
+  assert.equal(c.canAddManualCharge, false)
+  c.manualDescription = 'Cargo adicional'
+  assert.equal(c.canAddManualCharge, false)
+  for (const invalid of [-1, NaN, Infinity]) {
+    c.manualPrice = invalid
+    assert.equal(c.canAddManualCharge, false)
+    c.onAddManualCharge()
+  }
+  assert.equal(c.chargeItems.length, 0)
+  c.manualPrice = 125
+  assert.equal(c.canAddManualCharge, true)
+  c.serviceSaving = true
+  assert.equal(c.canAddManualCharge, false)
+  c.serviceSaving = false
+  c.onAddManualCharge()
+  assert.equal(c.totalAmount, 125)
+  assert.equal(c.canAddManualCharge, false)
+})
+
+test('adding a manual charge to an existing invoice retains prior charges and applies discounts', () => {
+  const { c, values } = fixture()
+  c.onAddService()
+  c.isDrawerSetToUpd = () => true
+  c.invoiceIdToUpd = () => 'invoice-number'
+  c.manualDescription = 'Procedimiento'; c.manualPrice = 100
+  values.elderlyDiscount = true
+  values.elderlyDiscountPercent = 25
+  let updated
+  c.drawerParams = { updateInvoiceMonto: (id, total) => { updated = { id, total } } }
+  c.billingService = { createManualCharge: payload => {
+    assert.equal(payload.description, 'Procedimiento')
+    assert.equal(payload.unitPrice, 100)
+    return rx.of({ ...payload, id: 'manual-charge', total: 100, source: 'manual' })
+  } }
+  c.onAddManualCharge()
+  assert.equal(c.chargeItems.length, 2)
+  assert.equal(c.subtotalAmount, 450)
+  assert.equal(c.discountAmount, 112.5)
+  assert.deepEqual(updated, { id: 'invoice-number', total: 337.5 })
+  assert.equal(values.amount, '337.50')
+})

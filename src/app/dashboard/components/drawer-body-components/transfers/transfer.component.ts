@@ -31,7 +31,6 @@ export class TransferComponent implements OnInit {
 
   public itemQuantity: number[] = []
   private readonly allSubinventories: SubinventoryOption[] = [
-    { id: 'outpatient', label: 'Consulta externa', permission: 'inventory.outpatient.read' },
     { id: 'emergency', label: 'Emergencia', permission: 'inventory.emergency.read' },
     { id: 'operating_room', label: 'Quirofano', permission: 'inventory.operating_room.read' },
     { id: 'hospitalization', label: 'Hospitalización', permission: 'inventory.hospitalization.read' }

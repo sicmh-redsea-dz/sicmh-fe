@@ -99,7 +99,6 @@ export class PermissionsComponent implements OnInit {
       items: [
         { key: 'inventory.read', label: 'Ver inventario', description: 'Acceder al módulo de inventario; requiere autorizar las ubicaciones que podrá consultar.' },
         { key: 'inventory.main.read', label: 'Ver inventario: General', description: 'Consultar esta ubicación y permitirla en traspasos autorizados.' },
-        { key: 'inventory.outpatient.read', label: 'Ver inventario: Consulta externa', description: 'Consultar esta ubicación y permitirla en traspasos autorizados.' },
         { key: 'inventory.emergency.read', label: 'Ver inventario: Emergencia', description: 'Consultar esta ubicación y permitirla en traspasos autorizados.' },
         { key: 'inventory.operating_room.read', label: 'Ver inventario: Quirófano', description: 'Consultar esta ubicación y permitirla en traspasos autorizados.' },
         { key: 'inventory.hospitalization.read', label: 'Ver inventario: Hospitalización', description: 'Consultar esta ubicación y permitirla en traspasos autorizados.' },

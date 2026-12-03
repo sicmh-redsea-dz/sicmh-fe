@@ -414,15 +414,9 @@
         </div>
 
         <div class="textarea-group">
-          <button type="button" (click)="showReferral = !showReferral">{{ showReferral ? 'Ocultar referencia' : 'Agregar referencia a especialista' }}</button>
-          <div *ngIf="showReferral">
-          <label>Referencia a especialista (opcional)</label>
-          <textarea formControlName="referrals"
+          <label for="specialist-referral">Referencia a especialista (opcional)</label>
+          <textarea id="specialist-referral" formControlName="referrals"
                     placeholder="Especialista o centro de destino, motivo y prioridad de la referencia."></textarea>
-          <small class="error-text" *ngIf="visitForm.get('expediente.module.referrals')?.touched && visitForm.get('expediente.module.referrals')?.hasError('required')">
-            Este campo es obligatorio.
-          </small>
-          </div>
         </div>
       </div>
     </div>

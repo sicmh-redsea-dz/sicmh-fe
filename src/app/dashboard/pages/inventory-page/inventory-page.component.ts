@@ -75,7 +75,6 @@ export class InventoryPageComponent implements OnInit {
 
   private readonly allInventoryTabs: InventoryTab[] = [
     { id: 'main', label: 'General', readOnly: false, permission: 'inventory.main.read' },
-    { id: 'outpatient', label: 'Consulta externa', readOnly: true, permission: 'inventory.outpatient.read' },
     { id: 'emergency', label: 'Emergencia', readOnly: true, permission: 'inventory.emergency.read' },
     { id: 'operating_room', label: 'Quirofano', readOnly: true, permission: 'inventory.operating_room.read' },
     { id: 'hospitalization', label: 'Hospitalización', readOnly: true, permission: 'inventory.hospitalization.read' }

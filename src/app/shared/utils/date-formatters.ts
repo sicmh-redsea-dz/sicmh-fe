@@ -5,6 +5,10 @@ export const formatNewDate = (date: Date): string => {
   return `${year}-${month}-${day}`;
 }
 
-export const formatIncomingData = (date: string | Date): string => {
-  return (date.toString().split('T'))[0]
+export const formatIncomingData = (date: string | Date | null | undefined): string => {
+  if (date == null || date === '') return '\u2014'
+  if (date instanceof Date) {
+    return Number.isNaN(date.getTime()) ? '\u2014' : formatNewDate(date)
+  }
+  return Number.isNaN(Date.parse(date)) ? '\u2014' : date.split('T')[0]
 }

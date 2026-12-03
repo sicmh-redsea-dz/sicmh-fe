@@ -2,7 +2,7 @@ import { Component, DestroyRef, inject, OnInit } from '@angular/core';
 import { VisitsService } from '../../services/visits-service/visits.service';
 import Swal from 'sweetalert2';
 import { Router } from '@angular/router';
-import { debounceTime, distinctUntilChanged, Subject } from 'rxjs';
+import { debounceTime, Subject, Subscription } from 'rxjs';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { SimpleVisit } from '../../interface/visits-service.interface';
 import { AuthService } from '../../../auth/services/auth.service';
@@ -43,12 +43,12 @@ export class VisitsPageComponent implements OnInit {
   public urlSegment: string = ''
   private visitsService: VisitsService = inject(VisitsService)
   private searchTermSubject = new Subject<string>()
+  private request?: Subscription
   private destroyRef = inject(DestroyRef)
 
   constructor() {
     this.searchTermSubject.pipe(
-      debounceTime( 700 ),
-      distinctUntilChanged(),
+      debounceTime( 250 ),
       takeUntilDestroyed(this.destroyRef)
     ).subscribe(( term: string) => {
       this.getVisits( term )
@@ -83,6 +83,7 @@ export class VisitsPageComponent implements OnInit {
       this.managementLabel = 'Gestionar quirófanos'
     }
 
+    this.limit = this.urlSegment === 'visits' ? 20 : 25
     this.getVisits()
   }
 
@@ -98,14 +99,16 @@ export class VisitsPageComponent implements OnInit {
   }
 
   public getVisits(searchTerm?: string) {
+    this.request?.unsubscribe()
     const search = (searchTerm ?? this.searchTerm).trim()
 
-    this.visitsService.getAllVisits({
+    this.request = this.visitsService.getAllVisits({
       limit: this.limit, 
       offset: this.offset, 
       term: search,
       ext: this.urlSegment
     })
+      .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: ( response ) => { 
           this.visits = response.visits || []
@@ -119,6 +122,7 @@ export class VisitsPageComponent implements OnInit {
   }
 
   public onSearchTermChange( term: string ) {
+    this.request?.unsubscribe()
     this.searchTerm = term
     this.currentPage = 1
     this.offset = 0

@@ -5,6 +5,7 @@ export interface BillingReport {
 }
 
 export interface BillingInvoiceSnapshot {
+  issuer?: { name: string }
   invoice: {
     id: string
     invoiceNumber: string
