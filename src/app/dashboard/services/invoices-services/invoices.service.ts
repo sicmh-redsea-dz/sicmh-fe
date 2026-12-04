@@ -79,6 +79,12 @@ export class InvoicesService {
       )
   }
 
+  public savePendingDiscounts(id: string, discounts: { discountType: 'percentage' | 'amount'; discount: number; discountAmount: number; elderlyDiscount: number }): Observable<{ amount: number; subtotal: number; discountAmount: number }> {
+    return this.http.patch<{ data: { amount: number; subtotal: number; discountAmount: number } }>(
+      `${this.baseUrl}/app/invoice/${id}/discounts`, discounts).pipe(
+        map(({ data }) => data), catchError(err => throwError(() => formatApiError(err))))
+  }
+
   public updateInvoice(id: string, invoiceForm: InvoiceForm): Observable<boolean> {
     const url = `${this.baseUrl}/app/invoice/${id}`
     const body = {...invoiceForm}

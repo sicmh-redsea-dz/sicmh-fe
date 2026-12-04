@@ -1,4 +1,7 @@
-import { Component, computed, DestroyRef, inject, OnInit } from '@angular/core'
+import { InvoiceDiscountDraft, discountDraftValues, invoiceDiscountDraftKey } from '../../../../shared/utils/invoice-discount-draft'
+import { AuthService } from '../../../../auth/services/auth.service'
+import { invoiceTotals } from '../../../../shared/utils/invoice-totals'
+import { Component, computed, DestroyRef, inject, OnInit, OnDestroy } from '@angular/core'
 import Swal from 'sweetalert2'
 import { FormArray, FormBuilder, FormGroup, Validators } from '@angular/forms'
 import { debounceTime, distinctUntilChanged, finalize, Subject } from 'rxjs'
@@ -44,7 +47,7 @@ type ServiceOption = {
   templateUrl: './invoice.component.html',
   styleUrl: './invoice.component.css'
 })
-export class InvoiceComponent implements OnInit {
+export class InvoiceComponent implements OnInit, OnDestroy {
   public trackById = trackById
   private fb = inject(FormBuilder)
   private drawerParams = inject(DrawerService)
@@ -53,6 +56,20 @@ export class InvoiceComponent implements OnInit {
   private visitsService = inject(VisitsService)
   private patientsService = inject(PatientsService)
   private destroyRef = inject(DestroyRef)
+  private authService = inject(AuthService)
+  private discountDraft?: InvoiceDiscountDraft
+  public discountDraftMessage = ''
+  private discountDraftConflict = false
+  public discountSaveMessage = ''
+  private discountPersistenceReady = false
+  private serverDiscountValues?: ReturnType<typeof discountDraftValues>
+  private savedDiscountSignature = ''
+  private discountTimer?: ReturnType<typeof setTimeout>
+  private discountRequestInFlight = false
+  private afterDiscountSave?: () => void
+  private pendingDiscountSave?: { invoice: string; signature: string; values: ReturnType<typeof discountDraftValues>;
+    draft?: InvoiceDiscountDraft; payload: { discountType: 'percentage' | 'amount'; discount: number; discountAmount: number; elderlyDiscount: number } }
+
 
   public invoiceIdToUpd = computed(() => this.drawerParams.setInvoiceId())
   public isDrawerSetToUpd = computed(() => this.drawerParams.setToUpdate())
@@ -100,7 +117,9 @@ export class InvoiceComponent implements OnInit {
     elderlyDiscount: [false],
     elderlyDiscountPercent: [0],
     promCode: [''],
-    discount: [0]
+    discountType: ['percentage', Validators.pattern(/^(percentage|amount)$/)],
+    discountAmount: [0, [Validators.min(0), Validators.max(9999999999.99), Validators.pattern(/^\d+(\.\d{1,2})?$/)]],
+    discount: [0, [Validators.min(0), Validators.max(100), Validators.pattern(/^\d+(\.\d{1,2})?$/)]]
   })
 
   ngOnInit(): void {
@@ -118,6 +137,95 @@ export class InvoiceComponent implements OnInit {
           this.getPendingInvoice(this.invoiceIdToUpd())
         }
       })
+  }
+
+  ngOnDestroy(): void {
+    this.afterDiscountSave = undefined
+    this.rememberDiscountDraft()
+    this.flushPendingDiscountSave()
+  }
+
+  private queueDiscountSave() {
+    if (!this.discountPersistenceReady || this.isReadOnly || this.invoiceSaving || !this.isDrawerSetToUpd()) return
+    if (['discountType', 'discount', 'discountAmount', 'elderlyDiscountPercent'].some(key => this.invoiceForm.get(key)?.invalid)) return
+    const values = discountDraftValues(this.invoiceForm.getRawValue())
+    const signature = JSON.stringify({ values, subtotal: this.subtotalAmount })
+    if (signature === this.savedDiscountSignature && !this.discountRequestInFlight && !this.pendingDiscountSave) return
+    this.pendingDiscountSave = { invoice: this.invoiceIdToUpd(), signature, values, draft: this.discountDraft,
+      payload: { discountType: values.discountType, discount: values.discount,
+        discountAmount: values.discountAmount, elderlyDiscount: values.elderlyDiscount ? values.elderlyDiscountPercent : 0 } }
+    this.discountSaveMessage = 'Descuento pendiente de guardar...'
+    clearTimeout(this.discountTimer)
+    this.discountTimer = setTimeout(() => this.flushPendingDiscountSave(), 500)
+  }
+
+  private flushPendingDiscountSave() {
+    clearTimeout(this.discountTimer)
+    if (this.discountRequestInFlight) return
+    const request = this.pendingDiscountSave
+    if (!request) {
+      const done = this.afterDiscountSave
+      this.afterDiscountSave = undefined
+      done?.()
+      return
+    }
+    this.pendingDiscountSave = undefined
+    this.discountRequestInFlight = true
+    this.discountSaveMessage = 'Guardando descuento...'
+    // Let the request finish when the drawer closes; its invoice ID and values are captured.
+    this.invoiceService.savePendingDiscounts(request.invoice, request.payload).subscribe({
+      next: result => {
+        this.discountRequestInFlight = false
+        this.savedDiscountSignature = request.signature
+        request.draft?.acknowledge(request.values)
+        this.drawerParams.updateInvoiceMonto(request.invoice, result.amount)
+        this.discountDraftMessage = ''
+        this.discountSaveMessage = 'Descuento guardado. La factura sigue pendiente.'
+        this.flushPendingDiscountSave()
+      },
+      error: message => {
+        this.discountRequestInFlight = false
+        this.pendingDiscountSave ??= request
+        this.afterDiscountSave = undefined
+        this.discountSaveMessage = 'No se pudo guardar el descuento. El borrador local se conserva.'
+        Swal.fire('Error al guardar descuento', message, 'error')
+      }
+    })
+  }
+
+  private openDiscountDraft() {
+    const user = this.authService.currentUser()
+    const tenant = localStorage.getItem('codigoEmpresa')
+    const invoice = this.invoiceIdToUpd()
+    if (!user || !tenant || !invoice || !this.isDrawerSetToUpd()) return
+    const draft = new InvoiceDiscountDraft(sessionStorage,
+      invoiceDiscountDraftKey(tenant, user._id, invoice), discountDraftValues(this.invoiceForm.getRawValue()))
+    if (this.isReadOnly) { draft.clear(); return }
+    this.discountDraft = draft
+    const recovered = draft.restore()
+    if (recovered.values) {
+      this.invoiceForm.patchValue(recovered.values, { emitEvent: false })
+      this.discountDraftMessage = 'Descuento recuperado del borrador local.'
+    } else if (recovered.conflict) {
+      this.discountDraftConflict = true
+      this.discountDraftMessage = 'El descuento guardado cambio. Se cargaron los valores actuales de la factura.'
+    }
+  }
+
+  private rememberDiscountDraft() {
+    if (!this.discountDraft || this.isReadOnly) return
+    const result = this.discountDraft.remember(discountDraftValues(this.invoiceForm.getRawValue()))
+    if (result === 'clear' && this.discountDraftConflict) return
+    this.discountDraftMessage = result === 'saved'
+      ? 'Borrador de descuento protegido en esta pestana.'
+      : result === 'unavailable' ? 'No se pudo conservar el descuento. Guarda antes de salir.' : ''
+  }
+
+  private clearDiscountDraft() {
+    this.discountDraft?.clear()
+    this.discountDraft = undefined
+    this.discountDraftMessage = ''
+    this.discountDraftConflict = false
   }
 
   get serviceArray(): FormArray {
@@ -151,7 +259,11 @@ export class InvoiceComponent implements OnInit {
         this.loadMutableData()
       })
 
-    const otherFields = ['elderlyDiscountPercent', 'promCode', 'discount']
+    this.invoiceForm.get('discountType')?.valueChanges.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(type => {
+      this.invoiceForm.get(type === 'amount' ? 'discount' : 'discountAmount')?.setValue(0, { emitEvent: false })
+    })
+
+    const otherFields = ['elderlyDiscountPercent', 'promCode', 'discount', 'discountType', 'discountAmount']
     otherFields.forEach((field) => {
       this.invoiceForm.get(field)?.valueChanges
         .pipe(takeUntilDestroyed(this.destroyRef))
@@ -194,6 +306,8 @@ export class InvoiceComponent implements OnInit {
     this.billingService.getInvoiceSnapshot(invoiceNumber)
       .subscribe({
         next: (snapshot) => {
+          this.discountPersistenceReady = !this.isReadOnly && this.isDrawerSetToUpd()
+          this.savedDiscountSignature = JSON.stringify({ values: this.serverDiscountValues ?? discountDraftValues(this.invoiceForm.getRawValue()), subtotal: snapshot.summary.subtotal })
           this.chargeSnapshot = snapshot
           this.chargeItems = snapshot?.charges ?? []
           this.selectedServices = this.chargeItems.map((item) => ({
@@ -425,7 +539,11 @@ export class InvoiceComponent implements OnInit {
     this.invoiceForm.get('elderlyDiscountPercent')!.setValue(Number(elderlyDiscount ?? 0), { emitEvent: false })
     this.invoiceForm.get('promCode')!.setValue(promoCode ?? '', { emitEvent: false })
     this.invoiceForm.get('discount')!.setValue(Number(promoDiscount ?? 0), { emitEvent: false })
+    this.invoiceForm.get('discountType')!.setValue(data['discountType'] ?? 'percentage', { emitEvent: false })
+    this.invoiceForm.get('discountAmount')!.setValue(Number(data['fixedDiscountAmount'] ?? 0), { emitEvent: false })
 
+    this.serverDiscountValues = discountDraftValues(this.invoiceForm.getRawValue())
+    this.openDiscountDraft()
     this.resolvePatientLabel(patientId)
     this.resolveDoctorLabel(doctorId)
 
@@ -604,7 +722,12 @@ export class InvoiceComponent implements OnInit {
   }
 
   public onHandleCancel() {
-    this.invoiceForm.reset()
+    this.afterDiscountSave = undefined
+    this.flushPendingDiscountSave()
+    this.discountPersistenceReady = false
+    this.rememberDiscountDraft()
+    this.discountDraft = undefined
+    this.invoiceForm.reset({ discountType: 'percentage', discountAmount: 0, discount: 0 })
     this.patientQuery = ''
     this.doctorQuery = ''
     this.patientResults = []
@@ -641,10 +764,11 @@ export class InvoiceComponent implements OnInit {
       this.invoiceForm.markAllAsTouched()
       return
     }
-    if (this.isDrawerSetToUpd())
-      this.completeExistingInvoice()
-    else
-      this.saveNewInvoice()
+    if (this.isDrawerSetToUpd()) {
+      this.queueDiscountSave()
+      this.afterDiscountSave = () => this.completeExistingInvoice()
+      this.flushPendingDiscountSave()
+    } else this.saveNewInvoice()
   }
 
   private saveNewInvoice() {
@@ -669,6 +793,7 @@ export class InvoiceComponent implements OnInit {
       .subscribe({
         next: (invoice) => {
           if (invoice) {
+            this.clearDiscountDraft()
             this.drawerParams.triggerInvoiceRefresh()
             this.onHandleCancel()
             Swal.fire('Factura guardada', 'La factura y sus cargos se guardaron correctamente.', 'success')
@@ -690,9 +815,12 @@ export class InvoiceComponent implements OnInit {
     }
     delete (payload as any).elderlyDiscountPercent
 
+    this.invoiceSaving = true
     this.invoiceService.updateInvoice(this.invoiceIdToUpd(), payload)
+      .pipe(finalize(() => { this.invoiceSaving = false }))
       .subscribe({
         next: (resp) => {
+          this.clearDiscountDraft()
           Swal.fire('Success', 'Invoice updated!', 'success')
             .then(() => {
               this.drawerParams.triggerInvoiceRefresh()
@@ -712,7 +840,7 @@ export class InvoiceComponent implements OnInit {
     this.serviceArray.clear()
 
     this.chargeItems.forEach((item, idx) => {
-      subtotal += Number(item.total) || 0
+      subtotal += Math.round((Number(item.total) || 0) * 100) / 100
       concatDescriptions += `${idx + 1}. ${item.description}.\n`
     })
 
@@ -723,16 +851,17 @@ export class InvoiceComponent implements OnInit {
     const promoPercent = Number(this.invoiceForm.get('discount')?.value || 0)
     const promoCode = (this.invoiceForm.get('promCode')?.value || '').trim()
 
-    const totalPercent = Math.min(100, Math.max(0, elderlyPercent + promoPercent))
-    const discountAmount = subtotal * (totalPercent / 100)
-    const totalAmount = Math.max(0, subtotal - discountAmount)
+    const discountType = this.invoiceForm.get('discountType')?.value === 'amount' ? 'amount' : 'percentage'
+    const fixedAmount = Number(this.invoiceForm.get('discountAmount')?.value || 0)
+    const { discountAmount, total: totalAmount } = invoiceTotals(subtotal, elderlyPercent,
+      discountType === 'amount' ? fixedAmount : promoPercent, discountType)
 
     if (elderlyEnabled && elderlyPercent > 0) {
       concatDescriptions += `Descuento tercera edad (${elderlyPercent}%).\n`
     }
-    if (promoPercent > 0) {
+    if ((discountType === 'amount' ? fixedAmount : promoPercent) > 0) {
       const label = promoCode ? `Descuento corporativo (${promoCode})` : 'Descuento corporativo'
-      concatDescriptions += `${label} (${promoPercent}%).\n`
+      concatDescriptions += discountType === 'amount' ? `${label} (L. ${fixedAmount.toFixed(2)}).\n` : `${label} (${promoPercent}%).\n`
     }
 
     this.subtotalAmount = subtotal
@@ -741,6 +870,8 @@ export class InvoiceComponent implements OnInit {
 
     this.invoiceForm.get('amount')?.setValue(totalAmount.toFixed(2), { emitEvent: false })
     this.invoiceForm.get('description')?.setValue(concatDescriptions.trim(), { emitEvent: false })
+    this.rememberDiscountDraft()
+    this.queueDiscountSave()
   }
 
   private applyElderlyDiscount(birthDate?: string) {

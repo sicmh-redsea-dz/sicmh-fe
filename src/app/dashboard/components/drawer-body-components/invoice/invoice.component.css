@@ -503,3 +503,37 @@ textarea.ng-invalid.ng-touched {
 .manual-charge-picker .form-group { min-width: 0; }
 .manual-charge-picker .service-add { width: 100%; white-space: nowrap; }
 .manual-charge-help { margin: 0; font-size: 0.75rem; color: var(--text-muted); }
+
+.discount-type-toggle { display: flex; align-items: center; gap: 0.6rem; }
+.discount-type-toggle > span { font-size: 0.75rem; color: var(--text-muted); }
+.discount-type-toggle > span.active { color: var(--text-color); font-weight: 600; }
+.discount-type-switch {
+  position: relative;
+  flex: 0 0 54px;
+  width: 54px;
+  height: 28px;
+  min-height: 0;
+  border: 0;
+  border-radius: 999px;
+  padding: 0;
+  background: #d4d4d4;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+.discount-type-switch.checked { background: var(--secondary-color); }
+.discount-switch-thumb {
+  position: absolute;
+  width: 20px;
+  height: 20px;
+  top: 4px;
+  left: 4px;
+  border-radius: 50%;
+  background: #fff;
+  transition: transform 0.15s ease;
+}
+.discount-type-switch.checked .discount-switch-thumb { transform: translateX(26px); }
+.discount-type-switch:focus-visible { outline: 2px solid var(--secondary-color); outline-offset: 3px; }
+.discount-type-switch:disabled { opacity: 0.55; cursor: default; }
+@media (prefers-reduced-motion: reduce) {
+  .discount-type-switch, .discount-switch-thumb { transition: none; }
+}

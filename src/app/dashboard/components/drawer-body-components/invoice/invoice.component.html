@@ -216,6 +216,7 @@
       <p>Aplica descuentos por tercera edad o convenios.</p>
     </div>
     <div class="section-body">
+      <p *ngIf="discountSaveMessage || discountDraftMessage" role="status" aria-live="polite">{{ discountSaveMessage || discountDraftMessage }}</p>
       <div class="discount-grid">
         <label class="toggle-field">
           <input type="checkbox" formControlName="elderlyDiscount" [disabled]="isReadOnly">
@@ -226,12 +227,30 @@
           <input type="number" min="0" max="100" step="1" formControlName="elderlyDiscountPercent" [disabled]="isReadOnly || !invoiceForm.get('elderlyDiscount')?.value">
         </div>
         <div class="form-group">
-          <label>Código corporativo</label>
-          <input type="text" formControlName="promCode" [disabled]="isReadOnly">
+          <label>Tipo de descuento</label>
+          <div class="discount-type-toggle">
+            <span [class.active]="invoiceForm.get('discountType')?.value !== 'amount'">Porcentaje (%)</span>
+            <button type="button" class="discount-type-switch" role="switch"
+              aria-label="Usar monto fijo para el descuento"
+              [attr.aria-checked]="invoiceForm.get('discountType')?.value === 'amount'"
+              [class.checked]="invoiceForm.get('discountType')?.value === 'amount'"
+              [disabled]="isReadOnly || invoiceSaving || serviceSaving"
+              (click)="invoiceForm.get('discountType')?.setValue(invoiceForm.get('discountType')?.value === 'amount' ? 'percentage' : 'amount')">
+              <span class="discount-switch-thumb" aria-hidden="true"></span>
+            </button>
+            <span [class.active]="invoiceForm.get('discountType')?.value === 'amount'">Monto fijo (L.)</span>
+          </div>
         </div>
-        <div class="form-group">
-          <label>% Descuento corporativo</label>
-          <input type="number" min="0" max="100" step="1" formControlName="discount" [disabled]="isReadOnly">
+        <div class="form-group" *ngIf="invoiceForm.get('discountType')?.value !== 'amount'">
+          <label>Descuento</label>
+          <input type="number" min="0" max="100" step="0.01" formControlName="discount" [disabled]="isReadOnly">
+          <small class="error-text" *ngIf="invoiceForm.get('discount')?.invalid">Ingresa un porcentaje entre 0 y 100, con hasta dos decimales.</small>
+        </div>
+        <div class="form-group" *ngIf="invoiceForm.get('discountType')?.value === 'amount'">
+          <label>Descuento fijo (L.)</label>
+          <input type="number" min="0" step="0.01" formControlName="discountAmount" [disabled]="isReadOnly">
+          <small class="error-text" *ngIf="invoiceForm.get('discountAmount')?.invalid">Ingresa un monto no negativo con hasta dos decimales.</small>
+          <small>Se suma al descuento de tercera edad, sin superar el subtotal.</small>
         </div>
       </div>
     </div>

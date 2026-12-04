@@ -28,4 +28,6 @@ export interface InvoiceForm {
   elderlyDiscount?: number;
   promCode?: string;
   discount?: number;
+  discountType?: 'percentage' | 'amount';
+  discountAmount?: number;
 }

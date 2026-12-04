@@ -19,6 +19,8 @@ export interface BillingInvoiceSnapshot {
     discounts: {
       elderlyPercent: number
       promoPercent: number
+      discountType?: 'percentage' | 'amount'
+      fixedDiscountAmount?: number
       promoCode?: string
     }
   }

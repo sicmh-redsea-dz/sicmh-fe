@@ -10,19 +10,27 @@ const loaded = new Module(filename, module)
 loaded.filename = filename
 loaded.paths = Module._nodeModulePaths(dirname(filename))
 const alerts = []
+const totalsExports = {}
+new Function('exports', ts.transpileModule(readFileSync(resolve(__dirname, '../src/app/shared/utils/invoice-totals.ts'), 'utf8'), {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 }
+}).outputText)(totalsExports)
+const draftExports = {}
+new Function('exports', ts.transpileModule(readFileSync(resolve(__dirname, '../src/app/shared/utils/invoice-discount-draft.ts'), 'utf8'), {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 }
+}).outputText)(draftExports)
 loaded.require = name => name === '@angular/core' ? { Component: () => x => x } :
   name === 'sweetalert2' ? { fire: (...args) => { alerts.push(args); return new Promise(() => {}) } } :
-  name === 'rxjs' ? rx : {}
+  name.includes('invoice-discount-draft') ? draftExports : name.includes('invoice-totals') ? totalsExports : name === 'rxjs' ? rx : {}
 loaded._compile(ts.transpileModule(readFileSync(filename, 'utf8'), { compilerOptions: {
   esModuleInterop: true, module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, experimentalDecorators: true,
 } }).outputText, filename)
 function fixture() {
   const c = Object.create(loaded.exports.InvoiceComponent.prototype)
   const values = { patient: 'patient', doctor: 'doctor', date: '2026-12-02', pMethod: 'cash',
-    elderlyDiscount: false, elderlyDiscountPercent: 25, discount: 0, promCode: '' }
+    elderlyDiscount: false, elderlyDiscountPercent: 25, discount: 0, discountType: 'percentage', discountAmount: 0, promCode: '' }
   c.invoiceForm = { get: key => key === 'service' ? { clear() {} } : {
     get value() { return values[key] }, setValue(value) { values[key] = value },
-  }, getRawValue: () => ({ ...values, service: [] }), invalid: false }
+  }, getRawValue: () => ({ ...values, service: [] }), patchValue: value => Object.assign(values, value), invalid: false }
   Object.assign(c, { isReadOnly: false, invoiceSaving: false, serviceSaving: false, serviceRemoving: new Set(),
     draftServiceIds: new Map(), chargeItems: [], selectedServices: [], selectedServiceId: 'service',
     options: { services: [{ id: 'service', serviceName: 'Consulta', servicePrice: 350 }] },
@@ -142,4 +150,164 @@ test('adding a manual charge to an existing invoice retains prior charges and ap
   assert.equal(c.discountAmount, 112.5)
   assert.deepEqual(updated, { id: 'invoice-number', total: 337.5 })
   assert.equal(values.amount, '337.50')
+})
+
+
+test('fixed L.500 discount on L.3000 is exact and is included in the save payload', () => {
+  const { c, values } = fixture()
+  c.manualDescription = 'Procedimiento'; c.manualPrice = 3000; c.onAddManualCharge()
+  values.discountType = 'amount'; values.discountAmount = 500
+  values.discount = 16.667 // Inactive percentage must not affect fixed mode.
+  c.loadMutableData()
+  assert.equal(c.subtotalAmount, 3000)
+  assert.equal(c.discountAmount, 500)
+  assert.equal(c.totalAmount, 2500)
+  assert.equal(values.amount, '2500.00')
+  c.invoiceService = { createInvoice: payload => {
+    assert.equal(payload.discountType, 'amount')
+    assert.equal(payload.discountAmount, 500)
+    return rx.throwError(() => 'Keep draft for assertion')
+  } }
+  c.onHandleSubmit()
+})
+
+test('fixed discounts combine with elderly percentages and never produce a negative total', () => {
+  const { c, values } = fixture()
+  c.manualDescription = 'Procedimiento'; c.manualPrice = 3000; c.onAddManualCharge()
+  Object.assign(values, { discountType: 'amount', discountAmount: 500, elderlyDiscount: true })
+  c.loadMutableData()
+  assert.equal(c.discountAmount, 1250)
+  assert.equal(c.totalAmount, 1750)
+  values.discountAmount = 4000; c.loadMutableData()
+  assert.equal(c.totalAmount, 0)
+  assert.equal(c.discountAmount, 3000)
+})
+
+
+test('closing and reopening a pending invoice restores its discount without payment API calls', () => {
+  const storage = new Map()
+  global.localStorage = { getItem: () => 'TENANT' }
+  global.sessionStorage = { getItem: key => storage.get(key) ?? null,
+    setItem: (key, value) => storage.set(key, value), removeItem: key => storage.delete(key) }
+  const existing = () => {
+    const state = fixture()
+    state.c.isDrawerSetToUpd = () => true
+    state.c.invoiceIdToUpd = () => 'invoice-1'
+    state.c.authService = { currentUser: () => ({ _id: 'user-1' }) }
+    return state
+  }
+  try {
+    const first = existing()
+    first.c.openDiscountDraft()
+    first.values.discountType = 'amount'; first.values.discountAmount = 500
+    first.c.loadMutableData()
+    first.c.ngOnDestroy()
+    const reopened = existing()
+    reopened.c.openDiscountDraft()
+    assert.equal(reopened.values.discountType, 'amount')
+    assert.equal(reopened.values.discountAmount, 500)
+    reopened.c.chargeItems = [{ id: 'charge', total: 3000, description: 'Procedure' }]
+    reopened.c.loadMutableData()
+    assert.equal(reopened.c.totalAmount, 2500)
+    reopened.c.clearDiscountDraft()
+    assert.equal(storage.size, 0)
+    const paid = existing(); paid.c.isReadOnly = true
+    paid.c.openDiscountDraft()
+    assert.equal(paid.values.discountAmount, 0)
+  } finally { delete global.localStorage; delete global.sessionStorage }
+})
+
+
+test('discount recovery is isolated by tenant, user and invoice and does not replace newer saved discounts', () => {
+  const map = new Map()
+  const storage = { getItem: key => map.get(key) ?? null, setItem: (key, value) => map.set(key, value), removeItem: key => map.delete(key) }
+  const { InvoiceDiscountDraft, discountDraftValues, invoiceDiscountDraftKey: key } = draftExports
+  const baseline = discountDraftValues({})
+  const changed = { ...baseline, discountType: 'amount', discountAmount: 500 }
+  const first = new InvoiceDiscountDraft(storage, key('tenant', 'user', 'invoice'), baseline, () => 1000)
+  first.remember(changed)
+  for (const [tenant, user, invoice] of [['other', 'user', 'invoice'], ['tenant', 'other', 'invoice'], ['tenant', 'user', 'other']]) {
+    assert.deepEqual(new InvoiceDiscountDraft(storage, key(tenant, user, invoice), baseline, () => 1000).restore(), {})
+  }
+  const currentServer = { ...baseline, discountType: 'amount', discountAmount: 750 }
+  assert.deepEqual(new InvoiceDiscountDraft(storage, key('tenant', 'user', 'invoice'), currentServer, () => 1000).restore(), { conflict: true })
+  assert.equal(map.size, 0)
+  first.remember(changed)
+  assert.deepEqual(new InvoiceDiscountDraft(storage, key('tenant', 'user', 'invoice'), baseline, () => 1000 + 24 * 60 * 60_000).restore(), {})
+})
+
+
+test('discount saves survive drawer destruction, serialize edits and update the main grid after acknowledgment', () => {
+  const { c, values } = fixture()
+  c.isDrawerSetToUpd = () => true
+  c.invoiceIdToUpd = () => 'invoice-number'
+  c.discountPersistenceReady = true
+  c.chargeItems = [{ id: 'charge', total: 3000, description: 'Procedure' }]
+  const requests = [], grid = []
+  c.drawerParams = { updateInvoiceMonto: (id, amount) => grid.push({ id, amount }) }
+  c.invoiceService = { savePendingDiscounts: (id, payload) => {
+    const response = new rx.Subject(); requests.push({ id, payload, response }); return response
+  } }
+  values.discountType = 'amount'; values.discountAmount = 500
+  c.loadMutableData()
+  c.flushPendingDiscountSave()
+  assert.equal(requests.length, 1)
+  assert.equal(grid.length, 0, 'do not display an unconfirmed database amount')
+  values.discountAmount = 750; c.loadMutableData()
+  c.afterDiscountSave = () => { throw new Error('Closing the drawer must cancel payment') }
+  c.ngOnDestroy()
+  c.invoiceIdToUpd = () => '' // Drawer reset must not change the captured target.
+  requests[0].response.next({ amount: 2500 }); requests[0].response.complete()
+  assert.equal(requests.length, 2)
+  assert.equal(requests[1].id, 'invoice-number')
+  assert.equal(requests[1].payload.discountAmount, 750)
+  requests[1].response.next({ amount: 2250 }); requests[1].response.complete()
+  assert.deepEqual(grid, [{ id: 'invoice-number', amount: 2500 }, { id: 'invoice-number', amount: 2250 }])
+})
+
+test('failed discount saves retain the pending values and do not change the grid', () => {
+  const { c, values } = fixture()
+  c.isDrawerSetToUpd = () => true; c.invoiceIdToUpd = () => 'invoice-number'
+  c.discountPersistenceReady = true
+  c.chargeItems = [{ id: 'charge', total: 3000, description: 'Procedure' }]
+  c.drawerParams = { updateInvoiceMonto: () => { throw new Error('Do not update grid on failure') } }
+  c.invoiceService = { savePendingDiscounts: () => rx.throwError(() => 'Failed') }
+  values.discountType = 'amount'; values.discountAmount = 500
+  c.loadMutableData(); c.flushPendingDiscountSave()
+  assert.equal(c.pendingDiscountSave.payload.discountAmount, 500)
+  assert.equal(values.discountAmount, 500)
+})
+
+
+test('acknowledging an earlier save preserves a newer local discount draft', () => {
+  const map = new Map()
+  const storage = { getItem: key => map.get(key) ?? null, setItem: (key, value) => map.set(key, value), removeItem: key => map.delete(key) }
+  const { InvoiceDiscountDraft, discountDraftValues } = draftExports
+  const baseline = discountDraftValues({})
+  const first = new InvoiceDiscountDraft(storage, 'key', baseline)
+  const saved = { ...baseline, discountType: 'amount', discountAmount: 500 }
+  const newer = { ...saved, discountAmount: 750 }
+  first.remember(saved)
+  first.remember(newer)
+  first.acknowledge(saved)
+  assert.deepEqual(new InvoiceDiscountDraft(storage, 'key', saved).restore().values, newer)
+  first.acknowledge(newer)
+  assert.equal(map.size, 0)
+})
+
+test('checkout waits for the pending discount save before finalizing payment', () => {
+  const { c, values } = fixture()
+  c.isDrawerSetToUpd = () => true; c.invoiceIdToUpd = () => 'invoice-number'
+  c.discountPersistenceReady = true
+  c.chargeItems = [{ id: 'charge', total: 3000, description: 'Procedure' }]
+  c.drawerParams = { updateInvoiceMonto() {} }
+  const response = new rx.Subject()
+  c.invoiceService = { savePendingDiscounts: () => response }
+  let checkouts = 0
+  c.completeExistingInvoice = () => { checkouts++ }
+  values.discountType = 'amount'; values.discountAmount = 500
+  c.loadMutableData(); c.onHandleSubmit()
+  assert.equal(checkouts, 0)
+  response.next({ amount: 2500 }); response.complete()
+  assert.equal(checkouts, 1)
 })
