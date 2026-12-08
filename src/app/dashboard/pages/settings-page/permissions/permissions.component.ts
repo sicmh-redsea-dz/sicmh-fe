@@ -61,6 +61,7 @@ export class PermissionsComponent implements OnInit {
         { key: 'visits.outpatient.read', label: 'Ver consulta externa', description: 'Consultar atenciones y reportes de consulta externa.' },
         { key: 'visits.outpatient.create', label: 'Crear consulta externa', description: 'Registrar nuevas atenciones.' },
         { key: 'visits.outpatient.update', label: 'Editar consulta externa', description: 'Actualizar consultas externas existentes.' },
+        { key: 'visits.outpatient.drafts', label: 'Borradores en consulta externa', description: 'Guardar y recuperar borradores privados de consultas externas. Desactivado por defecto; no guarda la consulta compartida.' },
         { key: 'visits.inventory.manage', label: 'Insumos en consulta externa', description: 'Agregar inventario y facturarlo desde la consulta externa.' }
       ]
     },

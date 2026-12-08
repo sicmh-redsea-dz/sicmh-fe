@@ -131,3 +131,78 @@ test('recovering an outdated clinical draft warns and retains its original revis
   assert.equal(s.draft.isReady, true)
   s.draft.dispose()
 })
+
+
+test('optional autosave makes no automatic writes, including navigation, but manual drafts recover', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const s = setup({ autoSave: false }); await s.draft.start()
+  s.edit('private manual note'); t.mock.timers.tick(180_000)
+  s.draft.flush(); assert.equal(s.writes, 0)
+  assert.equal(s.draft.hasPendingChanges, true)
+  s.draft.flush(true); assert.equal(s.writes, 1)
+  s.edit('not manually saved'); s.draft.dispose()
+  assert.equal(s.writes, 1)
+  const restored = setup({ storage: s.options.storage, autoSave: false }); await restored.draft.start()
+  assert.equal(restored.value.notes, 'private manual note'); restored.draft.dispose()
+})
+
+test('turning autosave off cancels scheduled writes and enabling it protects pending edits', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const preferences = []
+  const s = setup({ onAutoSaveChange: enabled => preferences.push(enabled) }); await s.draft.start()
+  s.edit('pending'); s.draft.setAutoSave(false)
+  t.mock.timers.tick(180_000); assert.equal(s.writes, 0)
+  s.draft.setAutoSave(true); t.mock.timers.tick(30_000)
+  assert.equal(s.writes, 1); assert.deepEqual(preferences, [false, true]); s.draft.dispose()
+})
+
+test('discard removes recovery without marking clinical changes as committed', async () => {
+  const s = setup({ autoSave: false }); await s.draft.start()
+  s.edit('unfinished'); s.draft.flush(true); s.draft.discard()
+  assert.equal(s.values.size, 0); assert.equal(s.value.notes, 'unfinished')
+  assert.equal(s.draft.hasPendingChanges, true)
+  s.draft.flush(true); assert.equal(s.values.size, 1)
+  s.draft.committed(); s.draft.dispose(); assert.equal(s.values.size, 0)
+})
+
+
+test('discarded draft is not silently recreated on navigation with autosave enabled', async () => {
+  const s = setup(); await s.draft.start()
+  s.edit('discard recovery only'); s.draft.flush(); s.draft.discard(); s.draft.dispose()
+  assert.equal(s.values.size, 0)
+  assert.equal(s.draft.hasPendingChanges, true)
+})
+
+
+test('replacing a refreshed form cancels the old listener without persisting refreshed values as a draft', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const s = setup(); await s.draft.start()
+  s.draft.dispose(false)
+  s.edit('Version received from another editor')
+  s.draft.flush(); t.mock.timers.tick(180_000)
+  assert.equal(s.writes, 0)
+  const restored = setup({ storage: s.options.storage, confirmRestore: async () => { assert.fail('No stale recovery prompt expected') } })
+  await restored.draft.start(); assert.equal(restored.value.notes, ''); restored.draft.dispose()
+})
+
+test('revoking draft persistence stops timers, manual saves and navigation flushes', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  let allowed = true
+  const s = setup({ canPersist: () => allowed }); await s.draft.start(); s.edit('Private notes')
+  allowed = false; t.mock.timers.tick(180_000); s.draft.flush(true); s.draft.dispose()
+  assert.equal(s.writes, 0)
+})
+
+
+test('a successful save advances revision and edit baseline together without creating another recovery draft', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  let state = { revision: 'r1', baselineState: 'original form', form: { notes: '' } }
+  const s = setup({ snapshot: () => state }); await s.draft.start()
+  state = { ...state, form: { notes: 'Submitted note' } }; s.changes.next()
+  const checkpoint = s.draft.checkpoint(); s.draft.flush()
+  state = { ...state, revision: 'r2', baselineState: 'submitted form' }
+  s.draft.committed(JSON.stringify({ ...JSON.parse(checkpoint), revision: 'r2', baselineState: 'submitted form' }))
+  assert.equal(s.draft.hasPendingChanges, false)
+  s.draft.dispose(false); t.mock.timers.tick(180_000)
+  assert.equal(s.values.size, 0); assert.equal(s.writes, 1)
+})

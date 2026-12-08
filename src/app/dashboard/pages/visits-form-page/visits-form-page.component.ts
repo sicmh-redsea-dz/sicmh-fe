@@ -1,3 +1,6 @@
+import { compareVisit, VisitComparisonRow } from '../../helpers/visits-form/visit-comparison'
+import { buildVisitPatch } from '../../helpers/visits-form/visit-patch'
+import { VisitTabs } from '../../services/visits-service/visit-tabs'
 import { watchVisitUpdates } from '../../services/visits-service/visit-updates'
 import { upgradeSpecialty } from '../../helpers/specialty-template-revisions'
 import { specialtyPresentation, SpecialtyInputType } from '../../helpers/specialty-field-presentation'
@@ -56,12 +59,71 @@ export class VisitsFormPageComponent implements OnInit {
   private visitRequest?: Subscription
   public loadedRevision?: string
   public remoteVisitChanged = false
-  public remoteVisitMessage = 'Otro usuario actualizo esta consulta. Tus cambios locales se conservan; revisa la version actual antes de guardar.'
+  public remoteVisitMessage = 'Otra sesión guardó cambios. Tus ediciones se conservan. Puedes guardar campos distintos; revisa los campos en conflicto.'
   private loadedState = ''
+  private loadedFields?: Record<string, string>
+  private tabs?: VisitTabs
+  public otherVisitTabs = 0
+  private trackVisitTabs(id: string) {
+    this.tabs?.close()
+    this.otherVisitTabs = 0
+    let tenant: string | null = null
+    try { tenant = localStorage.getItem('codigoEmpresa') } catch { return }
+    if (!tenant) return
+    // Coordinate across users on the same browser without sharing clinical content.
+    this.tabs = new VisitTabs(`${encodeURIComponent(tenant)}:${encodeURIComponent(id)}`, count => this.otherVisitTabs = count)
+  }
 
   private currentEditState(): string {
     return JSON.stringify({ form: this.visitForm.getRawValue(), stock: this.selectedStockItems,
       specialty: this.selectedSpecialty?.code, specialtyValues: this.specialtyFields.getRawValue() })
+  }
+
+  public comparisonRows: VisitComparisonRow[] = []
+  public conflictFields: string[] = []
+  private reviewFieldRevisions?: Record<string, string>
+  public resolveComparedField(row: VisitComparisonRow, useSaved: boolean) {
+    if (!this.loadedFields || !this.reviewFieldRevisions || !this.conflictFields.includes(row.path)) return
+    const token = this.reviewFieldRevisions[row.path] ?? this.reviewFieldRevisions['@empty']
+    if (!token) return
+    if (useSaved) {
+      if (row.path.startsWith('specialty.values.')) {
+        this.specialtyFields.get(row.path.slice('specialty.values.'.length))?.setValue(row.saved)
+      } else if (row.path === 'date') this.visitForm.get(row.path)?.setValue(formatIncomingData(row.saved))
+      else this.visitForm.get(row.path)?.setValue(row.saved)
+      row.local = row.saved
+    }
+    // Acknowledge only the specific value the user has reviewed, never the whole record.
+    this.loadedFields = { ...this.loadedFields, [row.path]: token }
+    this.conflictFields = this.conflictFields.filter(path => path !== row.path)
+    this.draft?.changed()
+  }
+  public comparisonVisible = false
+  public reviewingLatest = false
+  public async discardPrivateDraft() {
+    const result = await Swal.fire({ title: '¿Descartar el borrador?',
+      text: 'Se elimina la copia de recuperación. El formulario y la consulta guardada no cambian.',
+      showCancelButton: true, confirmButtonText: 'Descartar borrador', cancelButtonText: 'Cancelar' })
+    if (result.isConfirmed) this.draft?.discard()
+  }
+  public reviewLatestVisit() {
+    const id = this.route.snapshot.paramMap.get('id')
+    if (!id || this.isSaving || this.loadingVisit || this.reviewingLatest) return
+    this.reviewingLatest = true
+    this.visitsService.peekVisit(id).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: latest => {
+        this.reviewingLatest = false
+        if (latest.id !== this.route.snapshot.paramMap.get('id')) return
+        this.comparisonVisible = true
+        const local = this.visitForm.getRawValue()
+        this.reviewFieldRevisions = latest.fieldRevisions
+        this.comparisonRows = compareVisit(local, latest, this.selectedSpecialty, this.specialtyFields.getRawValue(), {
+          patient: this.selectedPatient?.name, doctor: this.selectedDoctor?.name,
+        })
+        this.remoteVisitChanged = latest.revision !== this.loadedRevision
+      },
+      error: error => { this.reviewingLatest = false; Swal.fire('Error', error?.message ?? String(error), 'error') },
+    })
   }
 
   public async reloadLatestVisit() {
@@ -77,15 +139,17 @@ export class VisitsFormPageComponent implements OnInit {
     this.draft?.committed()
     this.draft?.dispose()
     this.draft = undefined
+    this.comparisonVisible = false
     this.handleSelectedVisit(id)
   }
 
   private startDraft(id: string | null = null) {
-    this.draft?.dispose()
+    this.draft?.dispose(false)
     this.draft = this.draftService.open({
       scope: `visit:${'visits'}:${id ?? 'new'}`,
+      requiredPermission: 'visits.outpatient.drafts',
       changes: this.visitForm.valueChanges,
-      snapshot: () => ({ revision: this.loadedRevision, specialtyCode: this.selectedSpecialty?.code, specialtyValues: this.specialtyFields.getRawValue(), form: this.visitForm.getRawValue(), selectedPatient: this.selectedPatient,
+      snapshot: () => ({ fieldRevisions: this.loadedFields, baselineState: this.loadedState, revision: this.loadedRevision, specialtyCode: this.selectedSpecialty?.code, specialtyValues: this.specialtyFields.getRawValue(), form: this.visitForm.getRawValue(), selectedPatient: this.selectedPatient,
         selectedDoctor: this.selectedDoctor, doctorSearch: this.doctorSearchControl.value,
         patientSearch: this.patientSearchControl.value, selectedStockItems: this.selectedStockItems, clinicalProfile: this.clinicalProfile?.draftState ?? this.recoveredProfile }),
       restore: data => {
@@ -93,6 +157,8 @@ export class VisitsFormPageComponent implements OnInit {
         if (id) {
           this.remoteVisitChanged = data.revision !== this.loadedRevision
           this.loadedRevision = data.revision ?? 'outdated-draft'
+          this.loadedFields = typeof data.baselineState === 'string' ? data.fieldRevisions : undefined
+          if (typeof data.baselineState === 'string') this.loadedState = data.baselineState
           if (!data.revision) this.remoteVisitMessage = 'Este borrador no tiene una version de referencia. Conserva tus cambios antes de cargar la version actual.'
         }
         this.visitForm.patchValue(data.form, { emitEvent: false })
@@ -277,6 +343,7 @@ export class VisitsFormPageComponent implements OnInit {
   public showPatDropdown: boolean = false
 
   ngOnInit(): void {
+    this.destroyRef.onDestroy(() => this.tabs?.close())
     watchVisitUpdates(() => {
       const id = this.route.snapshot.paramMap.get('id')
       return id && this.loadedRevision && !this.loadingVisit && !this.isSaving && (!this.draft || this.draft.isReady)
@@ -286,7 +353,7 @@ export class VisitsFormPageComponent implements OnInit {
           || latest.revision === this.loadedRevision || this.isSaving || this.loadingVisit) return
       this.remoteVisitChanged = true
       if (this.currentEditState() === this.loadedState && !this.draft?.hasPendingChanges) {
-        this.draft?.dispose()
+        this.draft?.dispose(false)
         this.draft = undefined
         this.handleSelectedVisit(latest.id)
       }
@@ -600,6 +667,9 @@ export class VisitsFormPageComponent implements OnInit {
 
   public handleSelectedVisit( id: string ) {
     this.visitRequest?.unsubscribe()
+    this.draft?.dispose(this.currentEditState() !== this.loadedState || !!this.draft?.hasPendingChanges)
+    this.draft = undefined
+    this.trackVisitTabs(id)
     this.loadedRevision = undefined
     this.loadingVisit = true
     this.visitLoadError = ''
@@ -664,7 +734,10 @@ export class VisitsFormPageComponent implements OnInit {
             }
           }
           this.loadedRevision = visit.revision
+          this.loadedFields = visit.fieldRevisions
           this.remoteVisitChanged = false
+          this.conflictFields = []
+          this.comparisonVisible = false
           this.loadedState = this.currentEditState()
           this.startDraft(id)
         },
@@ -684,7 +757,7 @@ export class VisitsFormPageComponent implements OnInit {
     const payload = { ...visit, origin: 'visits' }
     const id = this.selectedVisit()!.id
     this.isSaving = true
-    this.visitsService.editVisit(id, payload, this.loadedRevision )
+    this.visitsService.editVisit(id, buildVisitPatch(payload, this.loadedState, this.loadedFields), this.loadedRevision )
       .subscribe({
         next: ( visit ) => {
           if( visit ) {
@@ -693,14 +766,15 @@ export class VisitsFormPageComponent implements OnInit {
             this.remoteVisitChanged = false
             // The submitted checkpoint remains the baseline if typing continued during save.
             this.loadedState = submittedState
-            const committedCheckpoint = checkpoint ? JSON.stringify({ ...JSON.parse(checkpoint), revision: this.loadedRevision }) : undefined
+            const committedCheckpoint = checkpoint ? JSON.stringify({ ...JSON.parse(checkpoint), revision: this.loadedRevision, baselineState: submittedState }) : undefined
             submittedDraft?.committed(committedCheckpoint)
-            if (payload.specialty !== undefined && this.route.snapshot.paramMap.get('id') === id) {
-              this.draft?.dispose()
+            if (this.currentEditState() === submittedState && this.route.snapshot.paramMap.get('id') === id) {
+              this.draft?.dispose(false)
               this.draft = undefined
               this.handleSelectedVisit(id)
             }
-            Swal.fire('Success', 'New visit edited!', 'success')
+            this.tabs?.saved()
+            Swal.fire('Guardado', 'Consulta guardada.', 'success')
           } else {
             this.isSaving = false
           }
@@ -710,8 +784,11 @@ export class VisitsFormPageComponent implements OnInit {
           if (message?.conflict) {
             this.remoteVisitChanged = true
             this.remoteVisitMessage = message.message
+            this.conflictFields = Array.isArray(message.fields) ? message.fields : []
           }
-          Swal.fire('Error', message?.message ?? message, 'error')
+          void Swal.fire('Error', message?.message ?? message, 'error').then(() => {
+            if (message?.conflict) this.reviewLatestVisit()
+          })
         }
       })
   }

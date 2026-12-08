@@ -208,7 +208,7 @@ export class VisitsService {
         }),
         catchError((err) => {
           return throwError(() => err.status === 409
-            ? { conflict: true, code: err.error?.code, message: formatApiError(err) } : formatApiError(err))
+            ? { conflict: true, code: err.error?.code, fields: err.error?.fields, message: formatApiError(err) } : formatApiError(err))
         })
       )
   }

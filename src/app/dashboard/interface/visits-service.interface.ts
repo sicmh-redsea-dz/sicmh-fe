@@ -75,6 +75,7 @@ export interface History {
 
 export interface Visit {
     revision?: string
+    fieldRevisions?: Record<string, string>
     clinicalProfileSnapshot?: { data: import('../components/clinical-profile/clinical-profile.component').ClinicalProfileData; version: number; reviewedAt: string; reviewedBy: string } | null
     patientBirthDate?: string | null
     ageBasedOnWeight:   string | null

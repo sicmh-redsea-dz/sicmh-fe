@@ -8,6 +8,7 @@ export type Permission =
   | 'visits.create'
   | 'visits.update'
   | 'visits.delete'
+  | 'visits.outpatient.drafts'
   | 'visits.inventory.manage'
   | 'inventory.read'
   | 'inventory.main.read'
@@ -64,6 +65,7 @@ export const ALL_PERMISSIONS: Permission[] = [
   'visits.create',
   'visits.update',
   'visits.delete',
+  'visits.outpatient.drafts',
   'visits.inventory.manage',
   'inventory.read',
   'inventory.main.read',
@@ -125,7 +127,8 @@ export const CLINICAL_UPDATE_PERMISSIONS: Permission[] = [
 
 export const FEATURE_GATED_PERMISSIONS: Permission[] = []
 
-const DEFAULT_ADMIN_PERMISSIONS: Permission[] = [...ALL_PERMISSIONS]
+// Recovery drafts are explicitly opt-in, including for administrators.
+const DEFAULT_ADMIN_PERMISSIONS: Permission[] = ALL_PERMISSIONS.filter(key => key !== 'visits.outpatient.drafts')
 
 const normalize = (value: string): string => {
   return value

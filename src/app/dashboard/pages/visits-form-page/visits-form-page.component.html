@@ -11,15 +11,38 @@
     <p class="subtle-text" *ngIf="caller !== 'nv' ">{{idTag}}</p>
   </div>
 
-  <div *ngIf="draft?.hasPendingChanges" class="draft-status" role="status" aria-live="polite">
-    <p>{{ draft?.status }}</p>
-    <small>Borrador local por 24 h. Pulsa Guardar para confirmar. Si recargas, vuelve a adjuntar archivos y consentimientos.</small>
+  <div *ngIf="draft as privateDraft" class="draft-status">
+    <button type="button" (click)="privateDraft.flush(true)" [disabled]="!privateDraft.isReady || isSaving || loadingVisit">Guardar borrador</button>
+    <button type="button" (click)="discardPrivateDraft()" [disabled]="!privateDraft.isReady || isSaving || loadingVisit">Descartar borrador</button>
+    <p role="status" aria-live="polite">{{ privateDraft.status }}</p>
+    <small>Borrador privado en esta pestaña por hasta 24 h; no actualiza la consulta compartida. Para confirmar los datos, guarda la consulta. Los archivos y consentimientos pendientes deben adjuntarse de nuevo al recargar.</small>
   </div>
 
+  <div *ngIf="otherVisitTabs" class="draft-status" role="status">
+    Esta consulta está abierta en {{ otherVisitTabs }} pestaña(s) adicional(es) de este navegador.
+    Los cambios en campos distintos pueden guardarse; los cambios sobre el mismo campo requieren revisión.
+  </div>
   <div *ngIf="remoteVisitChanged" class="draft-status" role="alert">
     <p>{{ remoteVisitMessage }}</p>
-    <button type="button" (click)="reloadLatestVisit()" [disabled]="isSaving || loadingVisit">Cargar versi&#243;n actual</button>
+    <button type="button" (click)="reviewLatestVisit()" [disabled]="isSaving || loadingVisit || reviewingLatest">{{ reviewingLatest ? 'Consultando...' : 'Revisar versión actual' }}</button>
+    <button type="button" (click)="reloadLatestVisit()" [disabled]="isSaving || loadingVisit">Cargar versión actual</button>
   </div>
+  <section *ngIf="comparisonVisible" class="draft-status" aria-label="Comparación de cambios">
+    <h2>Revisar cambios pendientes</h2>
+    <p>Tu formulario se conserva. Copia el texto que necesites antes de cargar la versión actual. Revisa los campos en conflicto y elige qu? conservar. Despu?s guarda la consulta.</p>
+    <p>Revisa tambi?n fecha, paciente, médico, inventario y los dem?s campos antes de guardar.</p>
+    <p *ngIf="!comparisonRows.length">No hay diferencias en los campos comparados.</p>
+    <div *ngFor="let row of comparisonRows">
+      <h3>{{ row.label }} <span *ngIf="conflictFields.includes(row.path)">- Cambiado por otra sesión</span></h3>
+      <label>Mis cambios<textarea readonly rows="4" [value]="row.local" style="width:100%"></textarea></label>
+      <label>Versión guardada<textarea readonly rows="4" [value]="row.saved" style="width:100%"></textarea></label>
+      <div *ngIf="conflictFields.includes(row.path)">
+        <button type="button" (click)="resolveComparedField(row, false)" [disabled]="isSaving || loadingVisit">Conservar mi cambio</button>
+        <button type="button" (click)="resolveComparedField(row, true)" [disabled]="isSaving || loadingVisit">Usar versión guardada</button>
+      </div>
+    </div>
+    <button type="button" (click)="comparisonVisible = false">Cerrar comparación</button>
+  </section>
 
   <form class="medical-form" 
         autocomplete="off"
